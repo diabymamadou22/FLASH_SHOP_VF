@@ -13,6 +13,7 @@ import {
   WidthType,
 } from 'docx';
 import { LIBELLES_ROLE } from './auth';
+import { obtenirCodeQrProduit } from './qrCode';
 import { BaseDonnees } from '../types';
 import {
   formatDateCourte,
@@ -152,6 +153,7 @@ export function exporterDonneesExcel(donnees: BaseDonnees): void {
     produits.length > 0
       ? produits.map((p) => ({
           Référence: p.reference,
+          'Code QR': obtenirCodeQrProduit(p),
           'Code-barres': p.codeBarre || '—',
           Produit: p.nom,
           Catégorie: mapCategories.get(p.categorieId) || 'Sans catégorie',
@@ -168,7 +170,7 @@ export function exporterDonneesExcel(donnees: BaseDonnees): void {
       : [{ Information: 'Aucun produit enregistré' }];
   XLSX.utils.book_append_sheet(
     wb,
-    creerFeuilleAvecLargeurs(lignesProduits, [14, 16, 28, 18, 16, 16, 16, 12, 14, 14, 18, 18, 14]),
+    creerFeuilleAvecLargeurs(lignesProduits, [14, 18, 16, 28, 18, 16, 16, 16, 12, 14, 14, 18, 18, 14]),
     'Produits & Stocks'
   );
 

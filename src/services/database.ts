@@ -1,5 +1,6 @@
 import { DONNEES_INITIALES } from '../data/initialData';
 import { BaseDonnees } from '../types';
+import { assurerCodesQrProduits } from './qrCode';
 
 const CLE_STORAGE = 'flash_shop_db_v1';
 const NOM_IDB = 'flash_shop_local_db';
@@ -12,7 +13,7 @@ const CLE_IDB = 'etat_courant';
 function normaliserBase(parsed: Partial<BaseDonnees>): BaseDonnees {
   return {
     categories: parsed.categories ?? DONNEES_INITIALES.categories,
-    produits: parsed.produits ?? DONNEES_INITIALES.produits,
+    produits: assurerCodesQrProduits(parsed.produits ?? DONNEES_INITIALES.produits),
     ventes: parsed.ventes ?? DONNEES_INITIALES.ventes,
     mouvementsStock: parsed.mouvementsStock ?? DONNEES_INITIALES.mouvementsStock,
     depenses: parsed.depenses ?? DONNEES_INITIALES.depenses,
@@ -96,14 +97,14 @@ export function chargerBase(): BaseDonnees {
   try {
     const brut = localStorage.getItem(CLE_STORAGE);
     if (!brut) {
-      const copie = structuredClone(DONNEES_INITIALES);
+      const copie = normaliserBase(structuredClone(DONNEES_INITIALES));
       localStorage.setItem(CLE_STORAGE, JSON.stringify(copie));
       return copie;
     }
     const parsed = JSON.parse(brut) as Partial<BaseDonnees>;
     return normaliserBase(parsed);
   } catch {
-    return structuredClone(DONNEES_INITIALES);
+    return normaliserBase(structuredClone(DONNEES_INITIALES));
   }
 }
 
@@ -137,7 +138,7 @@ export function sauvegarderBase(donnees: BaseDonnees): void {
  * Réinitialise complètement la base locale avec les données de départ.
  */
 export function reinitialiserBase(): BaseDonnees {
-  const copie = structuredClone(DONNEES_INITIALES);
+  const copie = normaliserBase(structuredClone(DONNEES_INITIALES));
   sauvegarderBase(copie);
   return copie;
 }

@@ -9,11 +9,28 @@ import {
   Package,
   Pencil,
   Plus,
+  QrCode,
+  RefreshCw,
+  ScanLine,
   Search,
   Trash2,
   X,
   XCircle,
 } from 'lucide-react';
+import ModalCodeQrProduit from '../components/ModalCodeQrProduit';
+import ModalPlancheEtiquettes from '../components/ModalPlancheEtiquettes';
+import QrCodeImage from '../components/QrCodeImage';
+import ScannerCodeModal from '../components/ScannerCodeModal';
+import { useScannerDouchette } from '../hooks/useScannerDouchette';
+import { jouerBipScan } from '../services/audioScan';
+import { chargerPreferencesScan } from '../services/preferencesScan';
+import {
+  genererCodeQr,
+  genererReferenceProduit,
+  obtenirCodeQrProduit,
+  trouverProduitParCodeScanne,
+  validerCodeBarreEan,
+} from '../services/qrCode';
 import { Categorie, Produit, StatutStock } from '../types';
 import { formatNombre, formatPrix, genererId, getStatutStock } from '../utils/format';
 
@@ -21,6 +38,7 @@ interface ProduitsPageProps {
   produits: Produit[];
   categories: Categorie[];
   devise: string;
+  nomBoutique?: string;
   lectureSeule?: boolean;
   onAjouterProduit: (produit: Produit) => void;
   onModifierProduit: (produit: Produit) => void;
@@ -30,6 +48,7 @@ interface ProduitsPageProps {
 interface FormulaireProduit {
   reference: string;
   codeBarre: string;
+  codeQr: string;
   nom: string;
   description: string;
   categorieId: string;
@@ -43,6 +62,7 @@ export default function ProduitsPage({
   produits,
   categories,
   devise,
+  nomBoutique = 'FLASH-SHOP',
   lectureSeule = false,
   onAjouterProduit,
   onModifierProduit,
@@ -54,17 +74,23 @@ export default function ProduitsPage({
   const [pageActuelle, setPageActuelle] = useState(1);
   const [parPage, setParPage] = useState(6);
 
-  // États des modales (Ajout / Édition / Détail / Confirmation suppression)
+  // États des modales (Ajout / Édition / Détail / QR / Scanner / Confirmation suppression)
   const [modalFormOuverte, setModalFormOuverte] = useState(false);
   const [produitEnEdition, setProduitEnEdition] = useState<Produit | null>(null);
   const [produitDetail, setProduitDetail] = useState<Produit | null>(null);
+  const [produitQr, setProduitQr] = useState<Produit | null>(null);
   const [produitASupprimer, setProduitASupprimer] = useState<Produit | null>(null);
+  const [dernierProduitCree, setDernierProduitCree] = useState<Produit | null>(null);
+  const [scannerMode, setScannerMode] = useState<'recherche' | 'codeBarre' | null>(null);
+  const [plancheOuverte, setPlancheOuverte] = useState(false);
   const [erreurForm, setErreurForm] = useState('');
   const [confirmeVenteAPerte, setConfirmeVenteAPerte] = useState(false);
+  const [codeQrPersonnalise, setCodeQrPersonnalise] = useState(false);
 
   const [form, setForm] = useState<FormulaireProduit>({
     reference: '',
     codeBarre: '',
+    codeQr: '',
     nom: '',
     description: '',
     categorieId: categories[0]?.id ?? '',
@@ -112,7 +138,8 @@ export default function ProduitsPage({
         !terme ||
         p.nom.toLowerCase().includes(terme) ||
         p.reference.toLowerCase().includes(terme) ||
-        p.codeBarre.toLowerCase().includes(terme);
+        p.codeBarre.toLowerCase().includes(terme) ||
+        obtenirCodeQrProduit(p).toLowerCase().includes(terme);
 
       const correspondCategorie =
         filtreCategorie === 'toutes' || p.categorieId === filtreCategorie;
@@ -124,6 +151,14 @@ export default function ProduitsPage({
     });
   }, [produits, recherche, filtreCategorie, filtreStatut]);
 
+  const codesQrExistantsHorsEdition = useMemo(
+    () =>
+      produits
+        .filter((p) => p.id !== produitEnEdition?.id)
+        .map((p) => obtenirCodeQrProduit(p)),
+    [produits, produitEnEdition]
+  );
+
   // Pagination
   const totalPages = Math.max(1, Math.ceil(produitsFiltres.length / parPage));
   const pageSecurisee = Math.min(pageActuelle, totalPages);
@@ -131,12 +166,17 @@ export default function ProduitsPage({
   const produitsPage = produitsFiltres.slice(debut, debut + parPage);
 
   const ouvrirAjout = () => {
+    const referenceAuto = genererReferenceProduit(produits);
+    const codesExistants = produits.map((p) => obtenirCodeQrProduit(p));
+    const codeQrAuto = genererCodeQr(referenceAuto, codesExistants);
     setProduitEnEdition(null);
     setErreurForm('');
     setConfirmeVenteAPerte(false);
+    setCodeQrPersonnalise(false);
     setForm({
-      reference: `PRD-${String(produits.length + 1).padStart(3, '0')}`,
+      reference: referenceAuto,
       codeBarre: '',
+      codeQr: codeQrAuto,
       nom: '',
       description: '',
       categorieId: categories[0]?.id ?? '',
@@ -152,9 +192,11 @@ export default function ProduitsPage({
     setProduitEnEdition(produit);
     setErreurForm('');
     setConfirmeVenteAPerte(produit.prixVente < produit.prixAchat);
+    setCodeQrPersonnalise(true);
     setForm({
       reference: produit.reference,
       codeBarre: produit.codeBarre,
+      codeQr: obtenirCodeQrProduit(produit),
       nom: produit.nom,
       description: produit.description,
       categorieId: produit.categorieId,
@@ -166,6 +208,32 @@ export default function ProduitsPage({
     setModalFormOuverte(true);
   };
 
+  // Douchette USB/Bluetooth : recherche produit ou remplissage code-barres si formulaire ouvert
+  useScannerDouchette({
+    actif: scannerMode === null && !plancheOuverte && produitQr === null && produitASupprimer === null,
+    onScan: (code) => {
+      if (modalFormOuverte) {
+        setForm((prev) => ({ ...prev, codeBarre: code }));
+        if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
+        return;
+      }
+      const trouve = trouverProduitParCodeScanne(produits, code);
+      if (trouve) {
+        setRecherche(trouve.reference);
+        setFiltreCategorie('toutes');
+        setFiltreStatut('tous');
+        setPageActuelle(1);
+        if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
+      } else {
+        setRecherche(code);
+        setPageActuelle(1);
+        if (chargerPreferencesScan().sonActif) jouerBipScan('erreur');
+      }
+    },
+  });
+
+  const verificationCodeBarre = validerCodeBarreEan(form.codeBarre);
+
   const soumettreFormulaire = (e: FormEvent) => {
     e.preventDefault();
     const prixAchat = Number(form.prixAchat);
@@ -174,6 +242,9 @@ export default function ProduitsPage({
     const seuil = Number(form.seuil);
     const referencePropre = form.reference.trim().toUpperCase();
     const codeBarrePropre = form.codeBarre.trim();
+    const codeQrPropre =
+      form.codeQr.trim().toUpperCase() ||
+      genererCodeQr(referencePropre || 'PRD', codesQrExistantsHorsEdition);
 
     const signaleErreur = (msg: string) => {
       setErreurForm(msg);
@@ -206,6 +277,16 @@ export default function ProduitsPage({
       return;
     }
 
+    const doublonCodeQr = produits.some(
+      (p) =>
+        p.id !== produitEnEdition?.id &&
+        obtenirCodeQrProduit(p).trim().toLowerCase() === codeQrPropre.toLowerCase()
+    );
+    if (doublonCodeQr) {
+      signaleErreur(`Le code QR "${codeQrPropre}" est déjà utilisé par un autre produit.`);
+      return;
+    }
+
     if (codeBarrePropre) {
       const doublonCodeBarre = produits.some(
         (p) =>
@@ -231,6 +312,7 @@ export default function ProduitsPage({
         ...produitEnEdition,
         reference: referencePropre,
         codeBarre: codeBarrePropre,
+        codeQr: codeQrPropre,
         nom: form.nom.trim(),
         description: form.description.trim(),
         categorieId: form.categorieId,
@@ -240,10 +322,11 @@ export default function ProduitsPage({
         seuil,
       });
     } else {
-      onAjouterProduit({
+      const nouveauProduit: Produit = {
         id: genererId('prod'),
         reference: referencePropre,
         codeBarre: codeBarrePropre,
+        codeQr: codeQrPropre,
         nom: form.nom.trim(),
         description: form.description.trim(),
         categorieId: form.categorieId,
@@ -252,7 +335,9 @@ export default function ProduitsPage({
         stock,
         seuil,
         dateAjout: new Date().toISOString(),
-      });
+      };
+      onAjouterProduit(nouveauProduit);
+      setDernierProduitCree(nouveauProduit);
     }
 
     setModalFormOuverte(false);
@@ -287,7 +372,7 @@ export default function ProduitsPage({
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Ligne des 4 cartes KPI + Bouton Ajouter */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+      <div className="no-print grid grid-cols-2 gap-3 xl:grid-cols-5">
         <div className="flex items-center gap-3 rounded-xl border border-blue-100 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white sm:h-11 sm:w-11">
             <Package className="h-5 w-5" />
@@ -349,7 +434,7 @@ export default function ProduitsPage({
       </div>
 
       {/* Barre de recherche et filtres */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 md:flex-row md:items-center dark:border-slate-800 dark:bg-slate-900">
+      <div className="no-print flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 lg:flex-row lg:items-center dark:border-slate-800 dark:bg-slate-900">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
           <input
@@ -359,12 +444,21 @@ export default function ProduitsPage({
               setRecherche(e.target.value);
               setPageActuelle(1);
             }}
-            placeholder="Rechercher (nom, référence, code-barres)..."
-            className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
+            placeholder="Rechercher (nom, réf., code QR, code-barres)..."
+            className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
           />
+          <button
+            type="button"
+            onClick={() => setScannerMode('recherche')}
+            title="Scanner un code QR pour rechercher"
+            aria-label="Scanner un code QR pour rechercher"
+            className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200/80 hover:text-[#0A3072] dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-blue-300"
+          >
+            <ScanLine className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-row sm:gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           <select
             value={filtreCategorie}
             onChange={(e) => {
@@ -396,11 +490,63 @@ export default function ProduitsPage({
             <option value="stock_faible">Stock faible</option>
             <option value="rupture">Rupture de stock</option>
           </select>
+
+          {produits.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPlancheOuverte(true)}
+              className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:col-span-1 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              title="Configurer et imprimer une planche d'étiquettes QR / Code-barres"
+            >
+              <QrCode className="h-4 w-4 shrink-0 text-[#0A3072] dark:text-blue-400" />
+              <span className="whitespace-nowrap">Étiquettes QR</span>
+            </button>
+          )}
         </div>
       </div>
 
+      {/* Bandeau discret après ajout : affiche le code QR généré automatiquement */}
+      {dernierProduitCree && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+          <div className="flex min-w-0 items-center gap-3">
+            <QrCodeImage
+              valeur={obtenirCodeQrProduit(dernierProduitCree)}
+              taille={120}
+              alt={`Code QR de ${dernierProduitCree.nom}`}
+              className="h-12 w-12 shrink-0 border border-emerald-200"
+            />
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-emerald-900 sm:text-sm dark:text-emerald-200">
+                Code QR généré pour {dernierProduitCree.nom}
+              </div>
+              <div className="font-mono text-xs text-emerald-800 dark:text-emerald-300">
+                {obtenirCodeQrProduit(dernierProduitCree)} · Prêt à être scanné en caisse
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setProduitQr(dernierProduitCree)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0A3072] px-3 text-xs font-semibold text-white hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              Voir / Imprimer QR
+            </button>
+            <button
+              type="button"
+              onClick={() => setDernierProduitCree(null)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+              aria-label="Fermer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Vue mobile en cartes (< md) */}
-      <div className="space-y-3 md:hidden">
+      <div className="no-print space-y-3 md:hidden">
         {produitsPage.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Aucun produit trouvé.</p>
@@ -455,11 +601,20 @@ export default function ProduitsPage({
                   </div>
                 </div>
 
-                <div className={`mt-3 grid gap-2 ${lectureSeule ? 'grid-cols-1' : 'grid-cols-3'}`}>
+                <div className="mt-3 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setProduitQr(produit)}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0A3072] hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-slate-700"
+                    title="Voir le code QR"
+                    aria-label={`Code QR de ${produit.nom}`}
+                  >
+                    <QrCode className="h-4 w-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setProduitDetail(produit)}
-                    className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+                    className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
                   >
                     <Eye className="h-3.5 w-3.5" />
                     Voir
@@ -469,7 +624,7 @@ export default function ProduitsPage({
                       <button
                         type="button"
                         onClick={() => ouvrirEdition(produit)}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700"
+                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Modifier
@@ -477,7 +632,7 @@ export default function ProduitsPage({
                       <button
                         type="button"
                         onClick={() => setProduitASupprimer(produit)}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+                        className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-2.5 text-xs font-semibold text-white hover:bg-red-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Suppr.
@@ -492,7 +647,7 @@ export default function ProduitsPage({
       </div>
 
       {/* Tableau des produits sur tablette / PC (>= md) */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="no-print overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
@@ -523,8 +678,19 @@ export default function ProduitsPage({
                   const statut = getStatutStock(produit.stock, produit.seuil);
                   return (
                     <tr key={produit.id} className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap dark:text-slate-300">
-                        {produit.reference}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          {produit.reference}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setProduitQr(produit)}
+                          className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] font-medium text-slate-500 hover:text-[#0A3072] dark:text-slate-400 dark:hover:text-blue-400"
+                          title="Afficher / imprimer le code QR"
+                        >
+                          <QrCode className="h-2.5 w-2.5" />
+                          {obtenirCodeQrProduit(produit)}
+                        </button>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900 dark:text-slate-100">{produit.nom}</div>
@@ -564,12 +730,21 @@ export default function ProduitsPage({
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => setProduitQr(produit)}
+                            title="Voir / imprimer le code QR"
+                            aria-label={`Code QR de ${produit.nom}`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-white transition-colors hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600"
+                          >
+                            <QrCode className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setProduitDetail(produit)}
                             title="Voir les détails"
                             aria-label={`Voir ${produit.nom}`}
-                            className="rounded-lg bg-blue-600 p-1.5 text-white transition-colors hover:bg-blue-700"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-700"
                           >
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye className="h-4 w-4" />
                           </button>
                           {!lectureSeule && (
                             <>
@@ -578,18 +753,18 @@ export default function ProduitsPage({
                                 onClick={() => ouvrirEdition(produit)}
                                 title="Modifier"
                                 aria-label={`Modifier ${produit.nom}`}
-                                className="rounded-lg bg-indigo-600 p-1.5 text-white transition-colors hover:bg-indigo-700"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white transition-colors hover:bg-indigo-700"
                               >
-                                <Pencil className="h-3.5 w-3.5" />
+                                <Pencil className="h-4 w-4" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setProduitASupprimer(produit)}
                                 title="Supprimer"
                                 aria-label={`Supprimer ${produit.nom}`}
-                                className="rounded-lg bg-red-600 p-1.5 text-white transition-colors hover:bg-red-700"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-red-600 text-white transition-colors hover:bg-red-700"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-4 w-4" />
                               </button>
                             </>
                           )}
@@ -655,7 +830,7 @@ export default function ProduitsPage({
 
       {/* Modale Ajout / Modification de produit */}
       {modalFormOuverte && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:p-4 dark:bg-slate-950/75">
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-3 sm:p-4 dark:bg-slate-950/75">
           <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 shadow-xl sm:p-6 dark:border dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -686,7 +861,17 @@ export default function ProduitsPage({
                     type="text"
                     required
                     value={form.reference}
-                    onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                    onChange={(e) => {
+                      const nouvelleRef = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        reference: nouvelleRef,
+                        codeQr:
+                          !produitEnEdition && !codeQrPersonnalise
+                            ? genererCodeQr(nouvelleRef || 'PRD', codesQrExistantsHorsEdition)
+                            : prev.codeQr,
+                      }));
+                    }}
                     placeholder="Ex: TEL-001"
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
@@ -695,13 +880,82 @@ export default function ProduitsPage({
                   <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Code-barres
                   </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={form.codeBarre}
+                      onChange={(e) => setForm({ ...form, codeBarre: e.target.value })}
+                      placeholder="Ex: 880609500101"
+                      className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setScannerMode('codeBarre')}
+                      title="Scanner le code-barres"
+                      aria-label="Scanner le code-barres du produit"
+                      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-[#0A3072] dark:hover:bg-slate-700 dark:hover:text-blue-300"
+                    >
+                      <ScanLine className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {!verificationCodeBarre.valide && verificationCodeBarre.message && (
+                    <p className="mt-1 flex items-start gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{verificationCodeBarre.message}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Aperçu et code QR généré automatiquement */}
+              <div className="flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/70">
+                <QrCodeImage
+                  valeur={form.codeQr || genererCodeQr(form.reference || 'PRD')}
+                  taille={160}
+                  alt="Aperçu du code QR automatique"
+                  className="h-18 w-18 shrink-0 border border-slate-200 sm:h-20 sm:w-20"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="produit-code-qr"
+                      className="text-xs font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                      Code QR (automatique)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCodeQrPersonnalise(true);
+                        setForm((prev) => ({
+                          ...prev,
+                          codeQr: genererCodeQr(
+                            prev.reference || 'PRD',
+                            codesQrExistantsHorsEdition,
+                            true
+                          ),
+                        }));
+                      }}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Régénérer
+                    </button>
+                  </div>
                   <input
+                    id="produit-code-qr"
                     type="text"
-                    value={form.codeBarre}
-                    onChange={(e) => setForm({ ...form, codeBarre: e.target.value })}
-                    placeholder="Ex: 880609500101"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    value={form.codeQr}
+                    onChange={(e) => {
+                      setCodeQrPersonnalise(true);
+                      setForm({ ...form, codeQr: e.target.value.toUpperCase() });
+                    }}
+                    placeholder="Généré automatiquement"
+                    className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 font-mono text-xs font-semibold text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
+                  <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                    Créé automatiquement et prêt à être scanné pour la vente en caisse.
+                  </p>
                 </div>
               </div>
 
@@ -852,7 +1106,7 @@ export default function ProduitsPage({
 
       {/* Modale Détail produit */}
       {produitDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-4 dark:bg-slate-950/75">
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-4 dark:bg-slate-950/75">
           <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl dark:border dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
@@ -873,6 +1127,12 @@ export default function ProduitsPage({
                 <dt className="text-slate-500 dark:text-slate-400">Catégorie</dt>
                 <dd className="font-medium text-slate-900 dark:text-slate-100">
                   {nomCategorieParId[produitDetail.categorieId] ?? 'Non classé'}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">Code QR</dt>
+                <dd className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                  {obtenirCodeQrProduit(produitDetail)}
                 </dd>
               </div>
               <div className="flex justify-between">
@@ -917,7 +1177,31 @@ export default function ProduitsPage({
               )}
             </dl>
 
-            <div className="mt-5 flex justify-end">
+            <div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800/60">
+              <QrCodeImage
+                valeur={obtenirCodeQrProduit(produitDetail)}
+                taille={240}
+                alt={`Code QR de ${produitDetail.nom}`}
+                className="h-32 w-32 border border-slate-200"
+              />
+              <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {obtenirCodeQrProduit(produitDetail)}
+              </span>
+            </div>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const cible = produitDetail;
+                  setProduitDetail(null);
+                  setProduitQr(cible);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A3072] px-3.5 text-xs font-semibold text-white hover:bg-blue-900 sm:text-sm dark:bg-blue-700 dark:hover:bg-blue-600"
+              >
+                <QrCode className="h-4 w-4" />
+                Imprimer / Télécharger QR
+              </button>
               <button
                 type="button"
                 onClick={() => setProduitDetail(null)}
@@ -932,7 +1216,7 @@ export default function ProduitsPage({
 
       {/* Modale Confirmation suppression */}
       {produitASupprimer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-4 dark:bg-slate-950/75">
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-900/50 p-4 dark:bg-slate-950/75">
           <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl bg-white p-6 shadow-xl dark:border dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Supprimer ce produit ?</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
@@ -952,6 +1236,9 @@ export default function ProduitsPage({
                 type="button"
                 onClick={() => {
                   onSupprimerProduit(produitASupprimer.id);
+                  if (dernierProduitCree?.id === produitASupprimer.id) {
+                    setDernierProduitCree(null);
+                  }
                   setProduitASupprimer(null);
                 }}
                 className="h-9 rounded-lg bg-red-600 px-4 text-xs font-semibold text-white hover:bg-red-700 sm:text-sm"
@@ -962,6 +1249,56 @@ export default function ProduitsPage({
           </div>
         </div>
       )}
+
+      {/* Modale étiquette QR imprimable / téléchargeable */}
+      <ModalCodeQrProduit
+        produit={produitQr}
+        devise={devise}
+        nomBoutique={nomBoutique}
+        onFermer={() => setProduitQr(null)}
+      />
+
+      {/* Modale planche d'étiquettes QR / Code-barres en lot */}
+      <ModalPlancheEtiquettes
+        ouvert={plancheOuverte}
+        produits={produitsFiltres.length > 0 ? produitsFiltres : produits}
+        devise={devise}
+        nomBoutique={nomBoutique}
+        onFermer={() => setPlancheOuverte(false)}
+      />
+
+      {/* Scanner pour rechercher un produit ou remplir son code-barres */}
+      <ScannerCodeModal
+        ouvert={scannerMode !== null}
+        titre={scannerMode === 'codeBarre' ? 'Scanner le code-barres' : 'Rechercher par scan'}
+        sousTitre={
+          scannerMode === 'codeBarre'
+            ? 'Le code lu sera renseigné dans le champ code-barres'
+            : 'Scannez un code QR ou code-barres pour retrouver le produit'
+        }
+        onCodeDetecte={(code) => {
+          if (scannerMode === 'codeBarre') {
+            setForm((prev) => ({ ...prev, codeBarre: code }));
+            return { statut: 'succes', titre: 'Code-barres capturé', detail: code };
+          }
+          const trouve = trouverProduitParCodeScanne(produits, code);
+          if (trouve) {
+            setRecherche(trouve.reference);
+            setFiltreCategorie('toutes');
+            setFiltreStatut('tous');
+            setPageActuelle(1);
+            return { statut: 'succes', titre: trouve.nom, detail: trouve.reference };
+          }
+          setRecherche(code);
+          setPageActuelle(1);
+          return {
+            statut: 'erreur',
+            titre: 'Produit introuvable',
+            detail: `Code : ${code}`,
+          };
+        }}
+        onFermer={() => setScannerMode(null)}
+      />
     </div>
   );
 }

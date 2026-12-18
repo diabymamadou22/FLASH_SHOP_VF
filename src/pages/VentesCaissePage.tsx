@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -9,6 +9,7 @@ import {
   Plus,
   Printer,
   Receipt,
+  ScanLine,
   Search,
   ShieldAlert,
   ShoppingCart,
@@ -17,7 +18,11 @@ import {
   X,
 } from 'lucide-react';
 import FactureImprimable, { FormatImpression } from '../components/FactureImprimable';
+import ModalCreationRapideProduit from '../components/ModalCreationRapideProduit';
+import ScannerCodeModal, { ResultatScan } from '../components/ScannerCodeModal';
 import { useToast } from '../context/ToastContext';
+import { useScannerDouchette } from '../hooks/useScannerDouchette';
+import { jouerBipScan } from '../services/audioScan';
 import {
   evaluerLimiteCredit,
   getRaccourcisEcheanceCredit,
@@ -27,7 +32,10 @@ import {
   imprimerOuTelechargerFacture,
   telechargerPdfFacture,
 } from '../services/impressionFacture';
+import { chargerPreferencesScan } from '../services/preferencesScan';
+import { obtenirCodeQrProduit, trouverProduitParCodeScanne } from '../services/qrCode';
 import {
+  Categorie,
   DesignFactureA4,
   LigneVente,
   ModePaiement,
@@ -39,11 +47,13 @@ import { formatDateCourte, formatPrix, genererId } from '../utils/format';
 
 interface VentesCaissePageProps {
   produits: Produit[];
+  categories: Categorie[];
   ventes: Vente[];
   parametres: ParametresBoutique;
   nombreVentesExistantes: number;
   vendeurNom?: string;
   onValiderVente: (vente: Vente) => void;
+  onAjouterProduit: (produit: Produit) => void;
 }
 
 interface ClientConnu {
@@ -53,11 +63,13 @@ interface ClientConnu {
 
 export default function VentesCaissePage({
   produits,
+  categories,
   ventes,
   parametres,
   nombreVentesExistantes,
   vendeurNom,
   onValiderVente,
+  onAjouterProduit,
 }: VentesCaissePageProps) {
   const toast = useToast();
   const [recherche, setRecherche] = useState('');
@@ -78,8 +90,40 @@ export default function VentesCaissePage({
     parametres.designFactureA4 ?? 'classique_bleu'
   );
   const [apercuOuvert, setApercuOuvert] = useState(false);
+  const [scannerOuvert, setScannerOuvert] = useState(false);
+  const [codeCreationRapide, setCodeCreationRapide] = useState<string | null>(null);
+  const [retourScanBarre, setRetourScanBarre] = useState<{
+    statut: 'succes' | 'erreur';
+    texte: string;
+    codeInconnu?: string;
+  } | null>(null);
+  const timerRetourScanRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panierRef = useRef<LigneVente[]>(panier);
   const [erreur, setErreur] = useState('');
   const [infoImpression, setInfoImpression] = useState('');
+
+  useEffect(() => {
+    panierRef.current = panier;
+  }, [panier]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRetourScanRef.current) {
+        clearTimeout(timerRetourScanRef.current);
+      }
+    };
+  }, []);
+
+  const afficherRetourScanBarre = useCallback(
+    (statut: 'succes' | 'erreur', texte: string, codeInconnu?: string) => {
+      setRetourScanBarre({ statut, texte, codeInconnu });
+      if (timerRetourScanRef.current) {
+        clearTimeout(timerRetourScanRef.current);
+      }
+      timerRetourScanRef.current = setTimeout(() => setRetourScanBarre(null), codeInconnu ? 6000 : 3200);
+    },
+    []
+  );
 
   useEffect(() => {
     setDesignA4(parametres.designFactureA4 ?? 'classique_bleu');
@@ -109,7 +153,8 @@ export default function VentesCaissePage({
         !terme ||
         p.nom.toLowerCase().includes(terme) ||
         p.reference.toLowerCase().includes(terme) ||
-        p.codeBarre.toLowerCase().includes(terme)
+        p.codeBarre.toLowerCase().includes(terme) ||
+        obtenirCodeQrProduit(p).toLowerCase().includes(terme)
     );
   }, [produits, recherche]);
 
@@ -168,89 +213,210 @@ export default function VentesCaissePage({
     return map;
   }, [panier]);
 
-  const ajouterAuPanier = (produit: Produit) => {
-    setErreur('');
-    if (produit.stock <= 0) {
-      const msg = `Le produit "${produit.nom}" est en rupture de stock.`;
-      setErreur(msg);
-      toast.erreur('Rupture de stock', msg);
-      return;
-    }
+  const ajouterAuPanier = useCallback(
+    (
+      produit: Produit,
+      quantiteAjout = 1
+    ): { ok: boolean; quantite?: number; raison?: 'rupture' | 'stock_max'; message: string } => {
+      setErreur('');
+      const qteDemande = Math.max(1, Math.floor(quantiteAjout || 1));
+      if (produit.stock <= 0) {
+        const msg = `Le produit "${produit.nom}" est en rupture de stock.`;
+        setErreur(msg);
+        toast.erreur('Rupture de stock', msg);
+        return { ok: false, raison: 'rupture', message: msg };
+      }
 
-    const existantActuel = panier.find((l) => l.produitId === produit.id);
-    if (existantActuel && existantActuel.quantite >= produit.stock) {
-      const msg = `Stock maximum atteint pour "${produit.nom}" (${produit.stock} disponibles).`;
-      setErreur(msg);
-      toast.attention('Stock maximum atteint', msg);
-      return;
-    }
+      const courant = panierRef.current;
+      const existant = courant.find((l) => l.produitId === produit.id);
+      const qteActuelle = existant ? existant.quantite : 0;
+      if (qteActuelle >= produit.stock) {
+        const msg = `Stock maximum atteint pour "${produit.nom}" (${produit.stock} disponibles).`;
+        setErreur(msg);
+        toast.attention('Stock maximum atteint', msg);
+        return { ok: false, raison: 'stock_max', message: msg };
+      }
 
-    setPanier((precedent) => {
-      const existant = precedent.find((l) => l.produitId === produit.id);
-      if (existant) {
-        if (existant.quantite >= produit.stock) {
-          return precedent;
-        }
-        return precedent.map((l) =>
-          l.produitId === produit.id
-            ? {
-                ...l,
-                quantite: l.quantite + 1,
-                sousTotal: (l.quantite + 1) * l.prixUnitaire,
-              }
-            : l
+      const nouvelleQuantite = Math.min(produit.stock, qteActuelle + qteDemande);
+      const ajouteReel = nouvelleQuantite - qteActuelle;
+      if (ajouteReel < qteDemande) {
+        toast.attention(
+          'Stock limité',
+          `Seulement ${ajouteReel} unité(s) ajoutée(s) pour "${produit.nom}" (stock max : ${produit.stock}).`
         );
       }
 
-      return [
-        ...precedent,
-        {
-          produitId: produit.id,
-          reference: produit.reference,
-          nomProduit: produit.nom,
-          quantite: 1,
-          prixAchatUnitaire: produit.prixAchat,
-          prixUnitaire: produit.prixVente,
-          sousTotal: produit.prixVente,
-        },
-      ];
-    });
+      const nouveauPanier: LigneVente[] = existant
+        ? courant.map((l) =>
+            l.produitId === produit.id
+              ? {
+                  ...l,
+                  quantite: nouvelleQuantite,
+                  sousTotal: nouvelleQuantite * l.prixUnitaire,
+                }
+              : l
+          )
+        : [
+            ...courant,
+            {
+              produitId: produit.id,
+              reference: produit.reference,
+              nomProduit: produit.nom,
+              quantite: nouvelleQuantite,
+              prixAchatUnitaire: produit.prixAchat,
+              prixUnitaire: produit.prixVente,
+              sousTotal: nouvelleQuantite * produit.prixVente,
+            },
+          ];
+
+      panierRef.current = nouveauPanier;
+      setPanier(nouveauPanier);
+      return {
+        ok: true,
+        quantite: nouvelleQuantite,
+        message: `${produit.nom} ajouté (×${nouvelleQuantite})`,
+      };
+    },
+    [toast]
+  );
+
+  const traiterCodeScanne = useCallback(
+    (codeBrut: string, afficherDansBarre = false, quantiteAjout = 1): ResultatScan => {
+      const codePropre = codeBrut.trim();
+      const produit = trouverProduitParCodeScanne(produits, codePropre);
+      if (!produit) {
+        const msg = `Aucun produit trouvé pour le code "${codePropre}".`;
+        if (afficherDansBarre) {
+          if (chargerPreferencesScan().sonActif) jouerBipScan('erreur');
+          afficherRetourScanBarre('erreur', msg, codePropre);
+        }
+        return {
+          statut: 'erreur',
+          titre: 'Produit introuvable',
+          detail: `Code : ${codePropre}`,
+          codeInconnu: codePropre,
+        };
+      }
+
+      const res = ajouterAuPanier(produit, quantiteAjout);
+      if (!res.ok) {
+        if (afficherDansBarre) {
+          if (chargerPreferencesScan().sonActif) jouerBipScan('erreur');
+          afficherRetourScanBarre('erreur', res.message);
+        }
+        return {
+          statut: res.raison === 'rupture' ? 'erreur' : 'attention',
+          titre: produit.nom,
+          detail: res.message,
+        };
+      }
+
+      if (afficherDansBarre) {
+        if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
+        afficherRetourScanBarre(
+          'succes',
+          `Ajouté au panier : ${produit.nom} (×${res.quantite})`
+        );
+      }
+
+      return {
+        statut: 'succes',
+        titre: produit.nom,
+        detail: `${formatPrix(produit.prixVente, parametres.devise)} · ×${res.quantite} dans le panier`,
+        produitId: produit.id,
+        quantitePanier: res.quantite,
+      };
+    },
+    [produits, ajouterAuPanier, afficherRetourScanBarre, parametres.devise]
+  );
+
+  const gererToucheRecherche = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    const terme = recherche.trim();
+    if (!terme) return;
+    e.preventDefault();
+
+    const exact = trouverProduitParCodeScanne(produits, terme);
+    if (exact) {
+      traiterCodeScanne(obtenirCodeQrProduit(exact), true);
+      setRecherche('');
+      return;
+    }
+
+    if (produitsDisponibles.length === 1) {
+      traiterCodeScanne(obtenirCodeQrProduit(produitsDisponibles[0]), true);
+      setRecherche('');
+      return;
+    }
+
+    if (produitsDisponibles.length === 0) {
+      traiterCodeScanne(terme, true);
+    }
   };
 
-  const modifierQuantite = (produitId: string, delta: number) => {
+  // Prise en charge globale des douchettes USB/Bluetooth avec bip sonore
+  useScannerDouchette({
+    actif: !scannerOuvert && !apercuOuvert && codeCreationRapide === null,
+    onScan: (code) => {
+      traiterCodeScanne(code, true);
+    },
+  });
+
+  // Raccourci clavier F2 pour ouvrir rapidement le scanner en caisse
+  useEffect(() => {
+    const gererRaccourci = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'F2') return;
+      if (apercuOuvert || codeCreationRapide !== null) return;
+      e.preventDefault();
+      setErreur('');
+      setPanierOuvert(false);
+      setScannerOuvert((v) => !v);
+    };
+    window.addEventListener('keydown', gererRaccourci);
+    return () => window.removeEventListener('keydown', gererRaccourci);
+  }, [apercuOuvert, codeCreationRapide]);
+
+  const modifierQuantite = (
+    produitId: string,
+    delta: number
+  ): { ok: boolean; quantite?: number; message?: string } => {
     setErreur('');
     const produit = produits.find((p) => p.id === produitId);
     const stockMax = produit?.stock ?? 0;
-    const ligneActuelle = panier.find((l) => l.produitId === produitId);
+    const courant = panierRef.current;
+    const ligneActuelle = courant.find((l) => l.produitId === produitId);
 
     if (ligneActuelle && ligneActuelle.quantite + delta > stockMax) {
       const msg = `Quantité demandée supérieure au stock disponible (${stockMax}).`;
       setErreur(msg);
       toast.attention('Stock insuffisant', msg);
-      return;
+      return { ok: false, quantite: ligneActuelle.quantite, message: msg };
     }
 
-    setPanier((precedent) =>
-      precedent
-        .map((ligne) => {
-          if (ligne.produitId !== produitId) return ligne;
-          const nouvelleQte = ligne.quantite + delta;
-          if (nouvelleQte <= 0) return null;
-          if (nouvelleQte > stockMax) {
-            return ligne;
-          }
-          return {
-            ...ligne,
-            quantite: nouvelleQte,
-            sousTotal: nouvelleQte * ligne.prixUnitaire,
-          };
-        })
-        .filter((l): l is LigneVente => l !== null)
-    );
+    const nouveauPanier = courant
+      .map((ligne) => {
+        if (ligne.produitId !== produitId) return ligne;
+        const nouvelleQte = ligne.quantite + delta;
+        if (nouvelleQte <= 0) return null;
+        if (nouvelleQte > stockMax) return ligne;
+        return {
+          ...ligne,
+          quantite: nouvelleQte,
+          sousTotal: nouvelleQte * ligne.prixUnitaire,
+        };
+      })
+      .filter((l): l is LigneVente => l !== null);
+
+    panierRef.current = nouveauPanier;
+    setPanier(nouveauPanier);
+    const maj = nouveauPanier.find((l) => l.produitId === produitId);
+    return { ok: true, quantite: maj?.quantite ?? 0 };
   };
 
   const retirerDuPanier = (produitId: string) => {
-    setPanier((precedent) => precedent.filter((l) => l.produitId !== produitId));
+    const nouveauPanier = panierRef.current.filter((l) => l.produitId !== produitId);
+    panierRef.current = nouveauPanier;
+    setPanier(nouveauPanier);
   };
 
   const acompteNumerique = Math.max(0, Number(acompteInput) || 0);
@@ -370,6 +536,7 @@ export default function VentesCaissePage({
 
     onValiderVente(nouvelleVente);
     setDerniereVente(nouvelleVente);
+    panierRef.current = [];
     setPanier([]);
     setClientNom('');
     setClientTelephone('');
@@ -397,12 +564,28 @@ export default function VentesCaissePage({
               type="text"
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Chercher un article (nom, référence, code-barres)..."
+              onKeyDown={gererToucheRecherche}
+              placeholder="Chercher ou scanner (nom, réf., code QR, code-barres)..."
               className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setErreur('');
+                setScannerOuvert(true);
+              }}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-[#0A3072] transition-colors hover:bg-blue-100 sm:text-sm dark:border-blue-800/70 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50"
+            >
+              <ScanLine className="h-4 w-4" />
+              <span>Scanner</span>
+              <span className="hidden rounded border border-blue-200/80 bg-white/70 px-1 font-mono text-[10px] text-blue-700 lg:inline dark:border-blue-700 dark:bg-blue-900/60 dark:text-blue-200">
+                F2
+              </span>
+            </button>
+
             {derniereVente && (
               <button
                 type="button"
@@ -434,7 +617,41 @@ export default function VentesCaissePage({
           </div>
         </div>
 
-        {erreur && !panierOuvert && (
+        {retourScanBarre && !panierOuvert && !scannerOuvert && (
+          <div
+            role={retourScanBarre.statut === 'succes' ? 'status' : 'alert'}
+            className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
+              retourScanBarre.statut === 'succes'
+                ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : 'border border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {retourScanBarre.statut === 'succes' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{retourScanBarre.texte}</span>
+            </div>
+            {retourScanBarre.codeInconnu && (
+              <button
+                type="button"
+                onClick={() => {
+                  const code = retourScanBarre.codeInconnu!;
+                  setRetourScanBarre(null);
+                  setRecherche('');
+                  setCodeCreationRapide(code);
+                }}
+                className="h-7 rounded-md bg-[#0A3072] px-2.5 text-[11px] font-semibold text-white hover:bg-blue-900 dark:bg-blue-700"
+              >
+                Créer ce produit
+              </button>
+            )}
+          </div>
+        )}
+
+        {erreur && !panierOuvert && (!retourScanBarre || retourScanBarre.texte !== erreur) && (
           <div className="mt-2.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
             {erreur}
           </div>
@@ -515,14 +732,27 @@ export default function VentesCaissePage({
                   Panier en cours ({nbArticlesPanier})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => setPanierOuvert(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                aria-label="Fermer le panier"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPanierOuvert(false);
+                    setScannerOuvert(true);
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-[#0A3072] hover:bg-blue-100 dark:border-blue-800/70 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50"
+                >
+                  <ScanLine className="h-3.5 w-3.5" />
+                  Scanner
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPanierOuvert(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  aria-label="Fermer le panier"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">
@@ -1075,6 +1305,111 @@ export default function VentesCaissePage({
           </div>
         </div>
       )}
+      <ScannerCodeModal
+        ouvert={scannerOuvert}
+        titre="Scanner pour vendre"
+        sousTitre="Scannez le code QR ou code-barres d'un article pour l'ajouter au panier"
+        autoriserModeContinu
+        modeContinuInitial
+        respecterPreferenceContinu
+        autoriserQuantite
+        onCodeDetecte={(code, quantite) => traiterCodeScanne(code, false, quantite)}
+        onAjusterQuantite={(produitId, delta) => {
+          const produit = produits.find((p) => p.id === produitId);
+          if (!produit) return undefined;
+          const res = modifierQuantite(produitId, delta);
+          if (!res.ok) {
+            return {
+              statut: 'attention',
+              titre: produit.nom,
+              detail: res.message ?? 'Stock insuffisant.',
+              produitId: produit.id,
+              quantitePanier: res.quantite,
+            };
+          }
+          if (!res.quantite || res.quantite <= 0) {
+            return {
+              statut: 'attention',
+              titre: produit.nom,
+              detail: 'Retiré du panier.',
+            };
+          }
+          return {
+            statut: 'succes',
+            titre: produit.nom,
+            detail: `${formatPrix(produit.prixVente, parametres.devise)} · ×${res.quantite} dans le panier`,
+            produitId: produit.id,
+            quantitePanier: res.quantite,
+          };
+        }}
+        onAnnulerDernier={(produitId) => modifierQuantite(produitId, -1)}
+        onCreerProduitInconnu={(code) => {
+          setScannerOuvert(false);
+          setCodeCreationRapide(code);
+        }}
+        onFermer={() => setScannerOuvert(false)}
+        piedPage={
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Panier ({nbArticlesPanier} article{nbArticlesPanier > 1 ? 's' : ''})
+              </div>
+              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-slate-100">
+                {formatPrix(totalPanier, parametres.devise)}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setScannerOuvert(false)}
+                className="h-9 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScannerOuvert(false);
+                  setPanierOuvert(true);
+                }}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-white transition-colors ${
+                  nbArticlesPanier > 0
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-[#0A3072] hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600'
+                }`}
+              >
+                <ShoppingCart className="h-4 w-4" />
+                Voir le panier
+              </button>
+            </div>
+          </div>
+        }
+      />
+
+      <ModalCreationRapideProduit
+        ouvert={codeCreationRapide !== null}
+        codeInitial={codeCreationRapide ?? ''}
+        produits={produits}
+        categories={categories}
+        devise={parametres.devise}
+        onCreer={(nouveauProduit) => {
+          onAjouterProduit(nouveauProduit);
+          setCodeCreationRapide(null);
+          if (nouveauProduit.stock > 0) {
+            ajouterAuPanier(nouveauProduit, 1);
+            afficherRetourScanBarre(
+              'succes',
+              `Créé et ajouté au panier : ${nouveauProduit.nom}`
+            );
+          } else {
+            afficherRetourScanBarre(
+              'succes',
+              `Produit créé (stock 0) : ${nouveauProduit.nom}`
+            );
+          }
+        }}
+        onFermer={() => setCodeCreationRapide(null)}
+      />
     </div>
   );
 }

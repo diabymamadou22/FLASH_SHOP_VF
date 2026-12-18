@@ -1,13 +1,31 @@
-import { FormEvent, useMemo, useState } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, RotateCcw, Search } from 'lucide-react';
+import { FormEvent, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDownCircle,
+  ArrowUpCircle,
+  ClipboardCheck,
+  QrCode,
+  RotateCcw,
+  ScanLine,
+  Search,
+} from 'lucide-react';
+import ModalInventaireScan from '../components/ModalInventaireScan';
+import ModalPlancheEtiquettes from '../components/ModalPlancheEtiquettes';
+import ScannerCodeModal from '../components/ScannerCodeModal';
 import { useToast } from '../context/ToastContext';
+import { useScannerDouchette } from '../hooks/useScannerDouchette';
+import { jouerBipScan } from '../services/audioScan';
+import { chargerPreferencesScan } from '../services/preferencesScan';
+import { obtenirCodeQrProduit, trouverProduitParCodeScanne } from '../services/qrCode';
 import { MouvementStock, Produit } from '../types';
 import { formatDateHeure, genererId } from '../utils/format';
 
 interface StocksPageProps {
   produits: Produit[];
   mouvements: MouvementStock[];
+  devise?: string;
+  nomBoutique?: string;
   onEnregistrerMouvement: (mouvement: MouvementStock) => void;
+  onEnregistrerMouvementsLot?: (mouvements: MouvementStock[]) => void;
 }
 
 function cleDateLocale(iso: string): string {
@@ -22,7 +40,10 @@ function cleDateLocale(iso: string): string {
 export default function StocksPage({
   produits,
   mouvements,
+  devise = 'FCFA',
+  nomBoutique = 'FLASH-SHOP',
   onEnregistrerMouvement,
+  onEnregistrerMouvementsLot,
 }: StocksPageProps) {
   const toast = useToast();
   const [filtreProduitSelect, setFiltreProduitSelect] = useState('');
@@ -31,6 +52,14 @@ export default function StocksPage({
   const [quantite, setQuantite] = useState('1');
   const [motif, setMotif] = useState('');
   const [erreur, setErreur] = useState('');
+  const [scannerOuvert, setScannerOuvert] = useState(false);
+  const [inventaireOuvert, setInventaireOuvert] = useState(false);
+  const [derniereEntree, setDerniereEntree] = useState<{
+    produit: Produit;
+    quantite: number;
+  } | null>(null);
+  const [plancheSelection, setPlancheSelection] = useState<Record<string, number> | null>(null);
+  const inputQteRef = useRef<HTMLInputElement | null>(null);
 
   // Filtres journal des mouvements
   const [rechercheJournal, setRechercheJournal] = useState('');
@@ -45,9 +74,33 @@ export default function StocksPage({
       (p) =>
         p.nom.toLowerCase().includes(terme) ||
         p.reference.toLowerCase().includes(terme) ||
-        p.codeBarre.toLowerCase().includes(terme)
+        p.codeBarre.toLowerCase().includes(terme) ||
+        obtenirCodeQrProduit(p).toLowerCase().includes(terme)
     );
   }, [produits, filtreProduitSelect]);
+
+  const selectionnerParScan = (codeBrut: string) => {
+    const trouve = trouverProduitParCodeScanne(produits, codeBrut);
+    if (!trouve) {
+      setErreur(`Aucun produit trouvé pour le code "${codeBrut.trim()}".`);
+      return null;
+    }
+    setErreur('');
+    setFiltreProduitSelect('');
+    setProduitId(trouve.id);
+    setTimeout(() => inputQteRef.current?.focus(), 60);
+    return trouve;
+  };
+
+  useScannerDouchette({
+    actif: !scannerOuvert && !inventaireOuvert && plancheSelection === null,
+    onScan: (code) => {
+      const trouve = selectionnerParScan(code);
+      if (chargerPreferencesScan().sonActif) {
+        jouerBipScan(trouve ? 'succes' : 'erreur');
+      }
+    },
+  });
 
   const mouvementsFiltres = useMemo(() => {
     const terme = rechercheJournal.trim().toLowerCase();
@@ -117,6 +170,12 @@ export default function StocksPage({
       date: new Date().toISOString(),
     });
 
+    if (type === 'entree') {
+      setDerniereEntree({ produit, quantite: qte });
+    } else {
+      setDerniereEntree(null);
+    }
+
     setQuantite('1');
     setMotif('');
     setErreur('');
@@ -126,9 +185,40 @@ export default function StocksPage({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       {/* Formulaire de mouvement de stock */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 lg:col-span-1">
-        <h2 className="mb-4 text-base font-bold text-slate-900 dark:text-slate-100">
-          Mouvement de stock
-        </h2>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+            Mouvement de stock
+          </h2>
+          <button
+            type="button"
+            onClick={() => setInventaireOuvert(true)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-[#0A3072] hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/50 dark:text-blue-300"
+            title="Lancer un inventaire physique par scan"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Inventaire
+          </button>
+        </div>
+
+        {derniereEntree && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs dark:border-emerald-900/60 dark:bg-emerald-950/40">
+            <span className="font-medium text-emerald-800 dark:text-emerald-200">
+              +{derniereEntree.quantite} × {derniereEntree.produit.nom}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setPlancheSelection({
+                  [derniereEntree.produit.id]: Math.min(60, Math.max(1, derniereEntree.quantite)),
+                })
+              }
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-700 px-2 text-[11px] font-semibold text-white hover:bg-emerald-800"
+            >
+              <QrCode className="h-3 w-3" />
+              Étiquettes (×{Math.min(60, derniereEntree.quantite)})
+            </button>
+          </div>
+        )}
 
         <form onSubmit={soumettre} className="space-y-4">
           {erreur && (
@@ -138,16 +228,26 @@ export default function StocksPage({
           )}
 
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Produit *
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Produit *
+              </label>
+              <button
+                type="button"
+                onClick={() => setScannerOuvert(true)}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-[#0A3072] hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-800 dark:text-blue-300"
+              >
+                <ScanLine className="h-3.5 w-3.5" />
+                Scanner
+              </button>
+            </div>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={filtreProduitSelect}
                 onChange={(e) => setFiltreProduitSelect(e.target.value)}
-                placeholder="Filtrer un produit (nom, réf)..."
+                placeholder="Filtrer un produit (nom, réf, QR)..."
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
               />
             </div>
@@ -205,6 +305,7 @@ export default function StocksPage({
               Quantité *
             </label>
             <input
+              ref={inputQteRef}
               type="number"
               min={1}
               required
@@ -392,6 +493,49 @@ export default function StocksPage({
           </table>
         </div>
       </section>
+
+      <ScannerCodeModal
+        ouvert={scannerOuvert}
+        titre="Scanner un produit (stock)"
+        sousTitre="Le produit scanné sera automatiquement sélectionné"
+        onCodeDetecte={(code) => {
+          const trouve = selectionnerParScan(code);
+          if (!trouve) {
+            return { statut: 'erreur', titre: 'Produit introuvable', detail: `Code : ${code}` };
+          }
+          return {
+            statut: 'succes',
+            titre: trouve.nom,
+            detail: `Stock actuel : ${trouve.stock}`,
+            produitId: trouve.id,
+          };
+        }}
+        onFermer={() => setScannerOuvert(false)}
+      />
+
+      <ModalInventaireScan
+        ouvert={inventaireOuvert}
+        produits={produits}
+        onAppliquerAjustements={(mouvementsAjustement) => {
+          if (onEnregistrerMouvementsLot) {
+            onEnregistrerMouvementsLot(mouvementsAjustement);
+          } else {
+            for (const m of mouvementsAjustement) {
+              onEnregistrerMouvement(m);
+            }
+          }
+        }}
+        onFermer={() => setInventaireOuvert(false)}
+      />
+
+      <ModalPlancheEtiquettes
+        ouvert={plancheSelection !== null}
+        produits={produits}
+        devise={devise}
+        nomBoutique={nomBoutique}
+        selectionInitiale={plancheSelection ?? undefined}
+        onFermer={() => setPlancheSelection(null)}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -7,16 +8,22 @@ import {
   MessageCircle,
   Printer,
   RotateCcw,
+  ScanLine,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import FactureImprimable, { FormatImpression } from '../components/FactureImprimable';
 import ModalSuppressionCA from '../components/ModalSuppressionCA';
+import ScannerCodeModal from '../components/ScannerCodeModal';
+import { useScannerDouchette } from '../hooks/useScannerDouchette';
+import { jouerBipScan } from '../services/audioScan';
 import {
   imprimerOuTelechargerFacture,
   telechargerPdfFacture,
 } from '../services/impressionFacture';
+import { chargerPreferencesScan } from '../services/preferencesScan';
+import { trouverVenteParCodeScanne } from '../services/qrCode';
 import {
   DesignFactureA4,
   ModePaiement,
@@ -65,6 +72,15 @@ export default function HistoriqueVentesPage({
   );
   const [cibleSuppression, setCibleSuppression] = useState<'tout' | Vente | null>(null);
   const [infoImpression, setInfoImpression] = useState('');
+  const [scannerRecuOuvert, setScannerRecuOuvert] = useState(false);
+  const [erreurScanRecu, setErreurScanRecu] = useState('');
+  const timerErreurScanRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerErreurScanRef.current) clearTimeout(timerErreurScanRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setDesignA4(parametres.designFactureA4 ?? 'classique_bleu');
@@ -86,6 +102,30 @@ export default function HistoriqueVentesPage({
     telechargerPdfFacture(vente, parametres, formatImpression, designA4);
     afficherInfoImpression(`Facture ${vente.numeroFacture} téléchargée en PDF.`);
   };
+
+  const ouvrirVenteParScan = (codeBrut: string) => {
+    const trouvee = trouverVenteParCodeScanne(ventes, codeBrut);
+    if (!trouvee) {
+      setErreurScanRecu(`Aucune facture trouvée pour le code "${codeBrut.trim()}".`);
+      if (timerErreurScanRef.current) clearTimeout(timerErreurScanRef.current);
+      timerErreurScanRef.current = setTimeout(() => setErreurScanRecu(''), 4500);
+      return null;
+    }
+    if (timerErreurScanRef.current) clearTimeout(timerErreurScanRef.current);
+    setErreurScanRecu('');
+    setVenteSelectionnee(trouvee);
+    return trouvee;
+  };
+
+  useScannerDouchette({
+    actif: !scannerRecuOuvert && !venteSelectionnee && cibleSuppression === null,
+    onScan: (code) => {
+      const trouvee = ouvrirVenteParScan(code);
+      if (chargerPreferencesScan().sonActif) {
+        jouerBipScan(trouvee ? 'succes' : 'erreur');
+      }
+    },
+  });
 
   const peutSupprimerCA = role === 'super_admin' || role === 'admin';
 
@@ -206,8 +246,20 @@ export default function HistoriqueVentesPage({
                 setPageActuelle(1);
               }}
               placeholder="N° facture, client, téléphone, vendeur..."
-              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
+              className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             />
+            <button
+              type="button"
+              onClick={() => {
+                setErreurScanRecu('');
+                setScannerRecuOuvert(true);
+              }}
+              title="Scanner le QR code d'un reçu pour l'ouvrir"
+              aria-label="Scanner le QR code d'un reçu"
+              className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-200/80 hover:text-[#0A3072] dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-blue-300"
+            >
+              <ScanLine className="h-4 w-4" />
+            </button>
           </div>
 
           <div className="grid grid-cols-2 gap-2 md:col-span-4">
@@ -280,6 +332,12 @@ export default function HistoriqueVentesPage({
             </div>
           </div>
         </div>
+        {erreurScanRecu && (
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{erreurScanRecu}</span>
+          </div>
+        )}
       </section>
 
       <div className="no-print overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -666,6 +724,28 @@ export default function HistoriqueVentesPage({
             onSupprimerVente(cibleSuppression.id);
           }
         }}
+      />
+
+      <ScannerCodeModal
+        ouvert={scannerRecuOuvert}
+        titre="Scanner un reçu / facture"
+        sousTitre="Scannez le QR code imprimé sur le ticket pour ouvrir la facture"
+        onCodeDetecte={(code) => {
+          const trouvee = ouvrirVenteParScan(code);
+          if (!trouvee) {
+            return {
+              statut: 'erreur',
+              titre: 'Facture introuvable',
+              detail: `Code : ${code}`,
+            };
+          }
+          return {
+            statut: 'succes',
+            titre: trouvee.numeroFacture,
+            detail: `${trouvee.clientNom} · ${formatPrix(trouvee.total, parametres.devise)}`,
+          };
+        }}
+        onFermer={() => setScannerRecuOuvert(false)}
       />
     </div>
   );

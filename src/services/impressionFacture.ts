@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import QRCode from 'qrcode';
 import { FormatImpression } from '../components/FactureImprimable';
 import { DesignFactureA4, ParametresBoutique, Vente } from '../types';
 import { formatDateCourte, formatDateHeure, formatPrix } from '../utils/format';
@@ -8,6 +9,35 @@ import {
   obtenirLogoPdfSync,
   prechargerLogoPdf,
 } from './logoPdf';
+import { genererCodeQrVente } from './qrCode';
+
+function dessinerQrVectorielPdf(
+  doc: jsPDF,
+  valeur: string,
+  x: number,
+  y: number,
+  tailleMm: number
+): void {
+  try {
+    const qr = QRCode.create(valeur, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const data = qr.modules.data;
+    const moduleSize = tailleMm / count;
+
+    doc.setFillColor(255, 255, 255);
+    doc.rect(x - 1, y - 1, tailleMm + 2, tailleMm + 2, 'F');
+    doc.setFillColor(15, 23, 42);
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        if (data[row * count + col]) {
+          doc.rect(x + col * moduleSize, y + row * moduleSize, moduleSize, moduleSize, 'F');
+        }
+      }
+    }
+  } catch {
+    // Ignore si génération QR impossible
+  }
+}
 
 function getPaletteA4(design: DesignFactureA4) {
   switch (design) {
@@ -294,8 +324,12 @@ function genererPdfA4(
     doc.text(formatPrix(reste, devise), 192, y + 26.5 + decalageRemise, { align: 'right' });
   }
 
-  // Signatures & Pied de page
-  const ySig = Math.max(y + hauteurBoxTotaux + 18, 252);
+  // Signatures & Pied de page (saut de page automatique si le bas déborde)
+  let ySig = Math.max(y + hauteurBoxTotaux + 18, 250);
+  if (ySig > 252) {
+    doc.addPage();
+    ySig = 32;
+  }
   doc.setDrawColor(203, 213, 225);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
@@ -306,10 +340,18 @@ function genererPdfA4(
   doc.text(`Cachet & Signature ${parametres.nomBoutique}`, 155, ySig, { align: 'center' });
   doc.line(124, ySig + 14, 186, ySig + 14);
 
+  // QR code de vérification du reçu en bas à droite
+  const qrVente = genererCodeQrVente(vente.numeroFacture);
+  dessinerQrVectorielPdf(doc, qrVente, 174, ySig + 17, 19);
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Vérif. reçu', 183.5, ySig + 38.5, { align: 'center' });
+
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(messagePied, 105, ySig + 24, { align: 'center', maxWidth: 180 });
+  doc.text(messagePied, 92, ySig + 25, { align: 'center', maxWidth: 150 });
 
   return doc;
 }
@@ -438,10 +480,18 @@ function genererPdfA5(
     doc.text(formatPrix(reste, devise), 138, y, { align: 'right' });
   }
 
+  const qrA5 = genererCodeQrVente(vente.numeroFacture);
+  let yPiedA5 = y + 10;
+  if (yPiedA5 > 180) {
+    doc.addPage();
+    yPiedA5 = 20;
+  }
+  dessinerQrVectorielPdf(doc, qrA5, 121, yPiedA5, 16);
+
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(messagePied, 74, Math.min(198, y + 14), { align: 'center', maxWidth: 124 });
+  doc.text(messagePied, 64, Math.min(198, yPiedA5 + 8), { align: 'center', maxWidth: 102 });
 
   return doc;
 }
@@ -460,8 +510,8 @@ function genererPdfTicket80(
 
   const aRemiseTicket = (vente.remise ?? 0) > 0;
   const hauteurEstimee = Math.max(
-    130,
-    94 +
+    158,
+    122 +
       vente.lignes.length * 11 +
       (vente.estCredit ? 18 : 0) +
       (vente.estCredit && vente.dateEcheanceCredit ? 5 : 0) +
@@ -569,7 +619,16 @@ function genererPdfTicket80(
   doc.setFont('courier', 'normal');
   doc.setFontSize(7);
   doc.text('------------------------------------------', 40, y, { align: 'center' });
+  y += 3.5;
+
+  dessinerQrVectorielPdf(doc, genererCodeQrVente(vente.numeroFacture), 29, y, 22);
+  y += 25.5;
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Scannez pour retrouver ce reçu', 40, y, { align: 'center' });
   y += 4;
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(7);
   doc.text(messagePied, 40, y, { align: 'center', maxWidth: 70 });
 
   return doc;

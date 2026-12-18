@@ -67,6 +67,7 @@ export interface Produit {
   id: string;
   reference: string;
   codeBarre: string;
+  codeQr?: string;
   nom: string;
   description: string;
   categorieId: string;

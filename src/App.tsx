@@ -30,6 +30,7 @@ import {
 } from './services/database';
 import { verifierDepenseAutorisee } from './services/depenses';
 import { prechargerLogoPdf } from './services/logoPdf';
+import { genererCodeQr, obtenirCodeQrProduit } from './services/qrCode';
 import {
   ApportCaisse,
   BaseDonnees,
@@ -130,17 +131,32 @@ export default function App() {
 
   // --- Opérations CRUD Produits ---
   const ajouterProduit = (produit: Produit) => {
-    setDonnees((prev) => ({
-      ...prev,
-      produits: [produit, ...prev.produits],
-    }));
+    setDonnees((prev) => {
+      const codesExistants = prev.produits.map((p) => obtenirCodeQrProduit(p));
+      const codeQr =
+        produit.codeQr?.trim() || genererCodeQr(produit.reference || produit.id, codesExistants);
+      return {
+        ...prev,
+        produits: [{ ...produit, codeQr }, ...prev.produits],
+      };
+    });
   };
 
   const modifierProduit = (produitModifie: Produit) => {
-    setDonnees((prev) => ({
-      ...prev,
-      produits: prev.produits.map((p) => (p.id === produitModifie.id ? produitModifie : p)),
-    }));
+    setDonnees((prev) => {
+      const codesExistants = prev.produits
+        .filter((p) => p.id !== produitModifie.id)
+        .map((p) => obtenirCodeQrProduit(p));
+      const codeQr =
+        produitModifie.codeQr?.trim() ||
+        genererCodeQr(produitModifie.reference || produitModifie.id, codesExistants);
+      return {
+        ...prev,
+        produits: prev.produits.map((p) =>
+          p.id === produitModifie.id ? { ...produitModifie, codeQr } : p
+        ),
+      };
+    });
   };
 
   const supprimerProduit = (id: string) => {
@@ -311,6 +327,31 @@ export default function App() {
     );
   };
 
+  const enregistrerMouvementsStockLot = (mouvements: MouvementStock[]) => {
+    if (mouvements.length === 0) return;
+    setDonnees((prev) => {
+      const deltas = new Map<string, number>();
+      for (const m of mouvements) {
+        const d = m.type === 'entree' ? m.quantite : -m.quantite;
+        deltas.set(m.produitId, (deltas.get(m.produitId) ?? 0) + d);
+      }
+      const produitsMisAJour = prev.produits.map((p) => {
+        const d = deltas.get(p.id);
+        if (!d) return p;
+        return { ...p, stock: Math.max(0, p.stock + d) };
+      });
+      return {
+        ...prev,
+        produits: produitsMisAJour,
+        mouvementsStock: [...mouvements, ...prev.mouvementsStock],
+      };
+    });
+    toast.succes(
+      'Inventaire appliqué',
+      `${mouvements.length} ajustement(s) de stock enregistré(s).`
+    );
+  };
+
   // --- Dépenses & Apports de caisse ---
   const ajouterDepense = (depense: Depense) => {
     const verif = verifierDepenseAutorisee(
@@ -472,6 +513,7 @@ export default function App() {
               produits={donnees.produits}
               categories={donnees.categories}
               devise={donnees.parametres.devise}
+              nomBoutique={donnees.parametres.nomBoutique}
               lectureSeule={session.role === 'caissier'}
               onAjouterProduit={ajouterProduit}
               onModifierProduit={modifierProduit}
@@ -492,11 +534,13 @@ export default function App() {
           {pageCourante === 'caisse' && (
             <VentesCaissePage
               produits={donnees.produits}
+              categories={donnees.categories}
               ventes={donnees.ventes}
               parametres={donnees.parametres}
               nombreVentesExistantes={donnees.ventes.length}
               vendeurNom={session.nomUtilisateur || session.nom}
               onValiderVente={validerVente}
+              onAjouterProduit={ajouterProduit}
             />
           )}
 
@@ -526,7 +570,10 @@ export default function App() {
             <StocksPage
               produits={donnees.produits}
               mouvements={donnees.mouvementsStock}
+              devise={donnees.parametres.devise}
+              nomBoutique={donnees.parametres.nomBoutique}
               onEnregistrerMouvement={enregistrerMouvementStock}
+              onEnregistrerMouvementsLot={enregistrerMouvementsStockLot}
             />
           )}
 

@@ -1,6 +1,8 @@
 import { FileText, Palette, Receipt, StickyNote } from 'lucide-react';
+import { genererCodeQrVente } from '../services/qrCode';
 import { DesignFactureA4, ParametresBoutique, Vente } from '../types';
 import { formatDateCourte, formatDateHeure, formatPrix } from '../utils/format';
+import QrCodeImage from './QrCodeImage';
 
 export type FormatImpression = 'a4_pro' | 'ticket_80' | 'a5_compact';
 
@@ -44,6 +46,7 @@ export default function FactureImprimable({
   const estSolde = reste <= 0;
   const nbArticles = vente.lignes.reduce((s, l) => s + l.quantite, 0);
   const logoSrc = parametres.logoDataUrl || '/pwa-192x192.png';
+  const codeQrVente = genererCodeQrVente(vente.numeroFacture);
   const messagePied =
     parametres.piedFacture?.trim() ||
     'Merci pour votre confiance ! Les articles vendus sont garantis selon nos conditions.';
@@ -380,7 +383,24 @@ export default function FactureImprimable({
                   <div className="mt-8 border-b border-dashed border-slate-300" />
                 </div>
               </div>
-              <p className="text-center text-[11px] italic text-slate-500">{messagePied}</p>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <p className="flex-1 text-center text-[11px] italic text-slate-500 sm:text-left">
+                  {messagePied}
+                </p>
+                <div className="mx-auto flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 sm:mx-0">
+                  <QrCodeImage
+                    valeur={codeQrVente}
+                    taille={140}
+                    alt={`QR reçu ${vente.numeroFacture}`}
+                    className="h-14 w-14 border border-slate-200"
+                  />
+                  <div className="text-left text-[10px] leading-tight text-slate-600">
+                    <div className="font-bold text-slate-800">Vérification reçu</div>
+                    <div className="font-mono">{vente.numeroFacture}</div>
+                    <div className="text-slate-400">Scanner en historique</div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </article>
@@ -510,9 +530,20 @@ export default function FactureImprimable({
             )}
           </div>
 
-          <p className="mt-4 border-t border-dashed border-slate-200 pt-2.5 text-center text-[11px] text-slate-500">
-            {messagePied}
-          </p>
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-dashed border-slate-200 pt-2.5">
+            <p className="flex-1 text-[11px] text-slate-500">{messagePied}</p>
+            <div className="flex shrink-0 flex-col items-center">
+              <QrCodeImage
+                valeur={codeQrVente}
+                taille={120}
+                alt={`QR reçu ${vente.numeroFacture}`}
+                className="h-12 w-12 border border-slate-200"
+              />
+              <span className="mt-0.5 font-mono text-[9px] text-slate-400">
+                {vente.numeroFacture}
+              </span>
+            </div>
+          </div>
         </article>
       )}
 
@@ -629,7 +660,17 @@ export default function FactureImprimable({
 
           <div className="my-2.5 border-t border-dashed border-slate-400" />
 
-          <div className="text-center text-[10px] text-slate-600">{messagePied}</div>
+          <div className="mt-2.5 flex flex-col items-center gap-1">
+            <QrCodeImage
+              valeur={codeQrVente}
+              taille={140}
+              alt={`QR ticket ${vente.numeroFacture}`}
+              className="h-20 w-20 border border-slate-200"
+            />
+            <span className="text-[9px] text-slate-500">Scannez pour retrouver ce reçu</span>
+          </div>
+
+          <div className="mt-2 text-center text-[10px] text-slate-600">{messagePied}</div>
         </article>
       )}
     </div>

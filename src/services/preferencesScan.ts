@@ -45,9 +45,9 @@ export const PREFERENCES_SCAN_DEFAUT: PreferencesScan = {
 };
 
 export const DELAIS_VITESSE_DOUCHETTE_MS: Record<ProfilVitesseDouchette, number> = {
-  rapide: 60,
-  standard: 110,
-  bluetooth: 180,
+  rapide: 80,
+  standard: 150,
+  bluetooth: 220,
 };
 
 export const OPTIONS_CLAVIER_DOUCHETTE: ReadonlyArray<{

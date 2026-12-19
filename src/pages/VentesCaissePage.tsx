@@ -37,6 +37,8 @@ import {
 import { chargerPreferencesScan } from '../services/preferencesScan';
 import {
   adapterCodeDouchette,
+  corrigerQwertyVersAzerty,
+  detecterProbableQwertyAzerty,
   obtenirCodeQrProduit,
   trouverProduitParCodeScanne,
 } from '../services/qrCode';
@@ -335,18 +337,24 @@ export default function VentesCaissePage({
   const traiterCodeScanne = useCallback(
     (codeBrut: string, afficherDansBarre = false, quantiteAjout = 1): ResultatScan => {
       const codePropre = codeBrut.trim();
-      const produit = trouverProduitParCodeScanne(produits, codePropre);
+      const codeCorrigeAzerty = detecterProbableQwertyAzerty(codePropre)
+        ? corrigerQwertyVersAzerty(codePropre)
+        : '';
+      const produit =
+        trouverProduitParCodeScanne(produits, codePropre) ??
+        (codeCorrigeAzerty ? trouverProduitParCodeScanne(produits, codeCorrigeAzerty) : null);
       if (!produit) {
-        const msg = `Aucun produit trouvé pour le code "${codePropre}".`;
+        const codeAffiche = codeCorrigeAzerty || codePropre;
+        const msg = `Aucun produit trouvé pour le code "${codeAffiche}".`;
         if (afficherDansBarre) {
           if (chargerPreferencesScan().sonActif) jouerBipScan('erreur');
-          afficherRetourScanBarre('erreur', msg, codePropre);
+          afficherRetourScanBarre('erreur', msg, codeAffiche);
         }
         return {
           statut: 'erreur',
           titre: 'Produit introuvable',
-          detail: `Code : ${codePropre}`,
-          codeInconnu: codePropre,
+          detail: `Code : ${codeAffiche}`,
+          codeInconnu: codeAffiche,
         };
       }
 
@@ -390,10 +398,14 @@ export default function VentesCaissePage({
 
     const modeClavier = chargerPreferencesScan().modeClavierDouchette;
     const termeCorrige = adapterCodeDouchette(termeBrut, modeClavier);
+    const termeAutoAzerty = detecterProbableQwertyAzerty(termeBrut)
+      ? corrigerQwertyVersAzerty(termeBrut)
+      : '';
 
     const exact =
       trouverProduitParCodeScanne(produits, termeCorrige) ??
-      (termeCorrige !== termeBrut ? trouverProduitParCodeScanne(produits, termeBrut) : null);
+      (termeCorrige !== termeBrut ? trouverProduitParCodeScanne(produits, termeBrut) : null) ??
+      (termeAutoAzerty ? trouverProduitParCodeScanne(produits, termeAutoAzerty) : null);
     if (exact) {
       traiterCodeScanne(obtenirCodeQrProduit(exact), true);
       setRecherche('');

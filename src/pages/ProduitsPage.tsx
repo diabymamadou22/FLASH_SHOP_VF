@@ -26,6 +26,9 @@ import { useScannerDouchette } from '../hooks/useScannerDouchette';
 import { jouerBipScan } from '../services/audioScan';
 import { chargerPreferencesScan } from '../services/preferencesScan';
 import {
+  adapterCodeDouchette,
+  corrigerQwertyVersAzerty,
+  detecterProbableQwertyAzerty,
   genererCodeQr,
   genererReferenceProduit,
   obtenirCodeQrProduit,
@@ -86,6 +89,7 @@ export default function ProduitsPage({
   const [scannerMode, setScannerMode] = useState<'recherche' | 'codeBarre' | 'ajoutRapide' | null>(
     null
   );
+  const [codeInconnuScan, setCodeInconnuScan] = useState<string | null>(null);
   const [plancheOuverte, setPlancheOuverte] = useState(false);
   const [erreurForm, setErreurForm] = useState('');
   const [confirmeVenteAPerte, setConfirmeVenteAPerte] = useState(false);
@@ -215,27 +219,50 @@ export default function ProduitsPage({
     setModalFormOuverte(true);
   };
 
+  const normaliserScanAvecAzerty = (codeBrut: string): string => {
+    const modeClavier = chargerPreferencesScan().modeClavierDouchette;
+    const adapte = adapterCodeDouchette(codeBrut, modeClavier);
+    if (modeClavier === 'standard' && detecterProbableQwertyAzerty(adapte)) {
+      return corrigerQwertyVersAzerty(adapte);
+    }
+    return adapte;
+  };
+
+  const traiterScanRechercheOuAjout = (codeBrut: string) => {
+    const propre = codeBrut.trim();
+    if (!propre) return;
+    const corrige = normaliserScanAvecAzerty(propre);
+    const trouve =
+      trouverProduitParCodeScanne(produits, propre) ??
+      (corrige !== propre ? trouverProduitParCodeScanne(produits, corrige) : null);
+
+    if (trouve) {
+      setCodeInconnuScan(null);
+      setRecherche(trouve.reference);
+      setFiltreCategorie('toutes');
+      setFiltreStatut('tous');
+      setPageActuelle(1);
+      if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
+    } else {
+      const codeFinal = corrige || propre;
+      setRecherche(codeFinal);
+      setCodeInconnuScan(codeFinal);
+      setPageActuelle(1);
+      if (chargerPreferencesScan().sonActif) jouerBipScan('erreur');
+    }
+  };
+
   // Douchette USB/Bluetooth : recherche produit ou remplissage code-barres si formulaire ouvert
   useScannerDouchette({
     actif: scannerMode === null && !plancheOuverte && produitQr === null && produitASupprimer === null,
     onScan: (code) => {
       if (modalFormOuverte) {
-        setForm((prev) => ({ ...prev, codeBarre: code }));
+        const codeFinal = normaliserScanAvecAzerty(code);
+        setForm((prev) => ({ ...prev, codeBarre: codeFinal }));
         if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
         return;
       }
-      const trouve = trouverProduitParCodeScanne(produits, code);
-      if (trouve) {
-        setRecherche(trouve.reference);
-        setFiltreCategorie('toutes');
-        setFiltreStatut('tous');
-        setPageActuelle(1);
-        if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
-      } else {
-        setRecherche(code);
-        setPageActuelle(1);
-        if (chargerPreferencesScan().sonActif) jouerBipScan('erreur');
-      }
+      traiterScanRechercheOuAjout(code);
     },
   });
 
@@ -456,9 +483,16 @@ export default function ProduitsPage({
             value={recherche}
             onChange={(e) => {
               setRecherche(e.target.value);
+              setCodeInconnuScan(null);
               setPageActuelle(1);
             }}
-            placeholder="Rechercher (nom, réf., code QR, code-barres)..."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && recherche.trim()) {
+                e.preventDefault();
+                traiterScanRechercheOuAjout(recherche);
+              }
+            }}
+            placeholder="Rechercher ou scanner (nom, réf., code QR, code-barres)..."
             className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
           />
           <button
@@ -530,6 +564,37 @@ export default function ProduitsPage({
           )}
         </div>
       </div>
+
+      {/* Bandeau rapide si un code scanné à la douchette n'existe pas encore */}
+      {codeInconnuScan && !lectureSeule && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <span>
+            Aucun produit trouvé pour le code <strong className="font-mono">{codeInconnuScan}</strong>.
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const code = codeInconnuScan;
+                setCodeInconnuScan(null);
+                ouvrirAjout(code);
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0A3072] px-3 text-xs font-semibold text-white hover:bg-blue-900"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Ajouter ce produit
+            </button>
+            <button
+              type="button"
+              onClick={() => setCodeInconnuScan(null)}
+              className="rounded-lg p-1 text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/50"
+              aria-label="Fermer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bandeau discret après ajout : affiche le code QR généré automatiquement */}
       {dernierProduitCree && (
@@ -963,6 +1028,19 @@ export default function ProduitsPage({
                       type="text"
                       value={form.codeBarre}
                       onChange={(e) => setForm({ ...form, codeBarre: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const val = form.codeBarre.trim();
+                          if (val) {
+                            const corrige = normaliserScanAvecAzerty(val);
+                            if (corrige !== val) {
+                              setForm((prev) => ({ ...prev, codeBarre: corrige }));
+                            }
+                            if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
+                          }
+                        }
+                      }}
                       placeholder="Ex: 5449000000996"
                       className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />

@@ -5,6 +5,8 @@ import { useScannerDouchette } from '../hooks/useScannerDouchette';
 import { jouerBipScan } from '../services/audioScan';
 import { chargerPreferencesScan } from '../services/preferencesScan';
 import {
+  corrigerQwertyVersAzerty,
+  detecterProbableQwertyAzerty,
   genererCodeQr,
   genererReferenceProduit,
   obtenirCodeQrProduit,
@@ -67,7 +69,10 @@ export default function ModalCreationRapideProduit({
   useScannerDouchette({
     actif: ouvert,
     onScan: (code) => {
-      setCodeBarre(code);
+      const propre = detecterProbableQwertyAzerty(code)
+        ? corrigerQwertyVersAzerty(code)
+        : code;
+      setCodeBarre(propre);
       if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
     },
   });
@@ -193,6 +198,16 @@ export default function ModalCreationRapideProduit({
                 type="text"
                 value={codeBarre}
                 onChange={(e) => setCodeBarre(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const val = codeBarre.trim();
+                    if (val && detecterProbableQwertyAzerty(val)) {
+                      setCodeBarre(corrigerQwertyVersAzerty(val));
+                    }
+                    if (val && chargerPreferencesScan().sonActif) jouerBipScan('succes');
+                  }
+                }}
                 className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
             </div>

@@ -114,16 +114,19 @@ export function useScannerDouchette({
         e.key === 'Tab' && (suffixeConfig === 'tab' || suffixeConfig === 'entree_tab');
 
       if (estSuffixeEntree || estSuffixeTab) {
-        if (dernierTemps > 0 && delta > delaiMax) {
-          reinitialiserTampon();
-          return;
-        }
-
         const brut = normaliserCodeScanne(tampon);
         const intervalleMoyenMs =
           intervalles.length > 0
             ? Math.round(intervalles.reduce((acc, v) => acc + v, 0) / intervalles.length)
             : 0;
+        const delaiSuffixeMax = Math.max(delaiMax * 3, 350);
+        const rythmeScanValide =
+          intervalles.length === 0 || intervalleMoyenMs <= delaiMax;
+
+        if (dernierTemps > 0 && (delta > delaiSuffixeMax || !rythmeScanValide)) {
+          reinitialiserTampon();
+          return;
+        }
 
         reinitialiserTampon();
 

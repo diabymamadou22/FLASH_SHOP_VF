@@ -129,7 +129,9 @@ export default function VentesCaissePage({
   const [dateEcheanceCredit, setDateEcheanceCredit] = useState('');
   const [modePaiement, setModePaiement] = useState<ModePaiement>('Especes');
   const [derniereVente, setDerniereVente] = useState<Vente | null>(null);
-  const [formatImpression, setFormatImpression] = useState<FormatImpression>('ticket_80');
+  const [formatImpression, setFormatImpression] = useState<FormatImpression>(
+    parametres.formatImpressionDefaut ?? 'ticket_80'
+  );
   const [designA4, setDesignA4] = useState<DesignFactureA4>(
     parametres.designFactureA4 ?? 'classique_bleu'
   );
@@ -172,6 +174,12 @@ export default function VentesCaissePage({
   useEffect(() => {
     setDesignA4(parametres.designFactureA4 ?? 'classique_bleu');
   }, [parametres.designFactureA4]);
+
+  useEffect(() => {
+    if (parametres.formatImpressionDefaut) {
+      setFormatImpression(parametres.formatImpressionDefaut);
+    }
+  }, [parametres.formatImpressionDefaut]);
 
   const afficherInfoImpression = (msg: string) => {
     setInfoImpression(msg);
@@ -598,6 +606,12 @@ export default function VentesCaissePage({
     setErreur('');
     setPanierOuvert(false);
     setApercuOuvert(true);
+    if (parametres.impressionAutoVente) {
+      const formatCible = parametres.formatImpressionDefaut ?? formatImpression;
+      setTimeout(() => {
+        imprimerOuTelechargerFacture(nouvelleVente, parametres, formatCible, designA4);
+      }, 220);
+    }
   };
 
   const nbArticlesPanier = panier.reduce((s, l) => s + l.quantite, 0);
@@ -1346,7 +1360,9 @@ export default function VentesCaissePage({
                 ? 'max-w-3xl'
                 : formatImpression === 'a5_compact'
                   ? 'max-w-xl'
-                  : 'max-w-md'
+                  : formatImpression === 'ticket_58'
+                    ? 'max-w-sm'
+                    : 'max-w-md'
             }`}
           >
             <div className="no-print mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -1384,7 +1400,7 @@ export default function VentesCaissePage({
               <button
                 type="button"
                 onClick={() => gererPdf(derniereVente)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:text-sm"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:text-sm"
               >
                 <Download className="h-4 w-4" />
                 Télécharger PDF
@@ -1392,7 +1408,7 @@ export default function VentesCaissePage({
               <button
                 type="button"
                 onClick={() => gererImpression(derniereVente)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A3072] px-3.5 text-xs font-semibold text-white hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600 sm:text-sm"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#0A3072] px-4 text-xs font-semibold text-white hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600 sm:text-sm"
               >
                 <Printer className="h-4 w-4" />
                 Imprimer
@@ -1400,7 +1416,7 @@ export default function VentesCaissePage({
               <button
                 type="button"
                 onClick={() => setApercuOuvert(false)}
-                className="h-9 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 sm:text-sm"
+                className="h-10 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 sm:text-sm"
               >
                 Fermer
               </button>

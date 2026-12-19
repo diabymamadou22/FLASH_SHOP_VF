@@ -124,6 +124,11 @@ export default function App() {
     appliquerThemeDom(donnees.parametres.theme === 'sombre' ? 'sombre' : 'clair');
   }, [donnees.parametres.theme]);
 
+  // Active le mode tactile agrandi lorsque la boutique utilise une machine POS
+  useEffect(() => {
+    document.documentElement.classList.toggle('mode-pdv', Boolean(donnees.parametres.modePdv));
+  }, [donnees.parametres.modePdv]);
+
   // Liste des produits ayant atteint ou dépassé leur seuil minimal
   const produitsEnAlerte = useMemo(
     () => donnees.produits.filter((p) => getStatutStock(p.stock, p.seuil) !== 'en_stock'),

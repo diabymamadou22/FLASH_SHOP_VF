@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Moon,
   Palette,
+  Printer,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -20,6 +21,7 @@ import { exporterDonneesExcel, exporterDonneesWord } from '../services/exportDon
 import {
   BaseDonnees,
   DesignFactureA4,
+  FormatImpressionFacture,
   ModeLimiteCredit,
   ParametresBoutique,
   ThemeApparence,
@@ -245,6 +247,127 @@ export default function ParametresPage({
         </div>
       </section>
 
+      {/* Machine de Point de Vente (POS) & Impression thermique */}
+      <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+        <div className="mb-3 flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0A3072] dark:bg-blue-950/60 dark:text-blue-400">
+            <Printer className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 sm:text-base">
+              Machine POS &amp; impression des tickets
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Adaptez le format des reçus et le confort tactile pour votre terminal de point de vente.
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <div className="mb-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Format de facture / ticket par défaut
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(
+                [
+                  { id: 'ticket_58', label: 'Ticket 58mm', detail: 'POS compact' },
+                  { id: 'ticket_80', label: 'Ticket 80mm', detail: 'POS standard' },
+                  { id: 'a5_compact', label: 'Reçu A5', detail: 'Demi-page' },
+                  { id: 'a4_pro', label: 'Facture A4 Pro', detail: 'Imprimante bureau' },
+                ] as { id: FormatImpressionFacture; label: string; detail: string }[]
+              ).map((opt) => {
+                const actif = (form.formatImpressionDefaut ?? 'ticket_80') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      const misAJour: ParametresBoutique = {
+                        ...form,
+                        formatImpressionDefaut: opt.id,
+                      };
+                      setForm(misAJour);
+                      onSauvegarderParametres(misAJour);
+                      afficherSucces(`Format par défaut enregistré : ${opt.label}.`);
+                    }}
+                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                      actif
+                        ? 'border-[#0A3072] bg-[#0A3072] text-white dark:border-blue-600 dark:bg-blue-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{opt.label}</div>
+                    <div
+                      className={`text-[10px] ${
+                        actif ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {opt.detail}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+              <div>
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Mode écran tactile POS
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Agrandit les boutons et champs pour une saisie rapide au doigt.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(form.modePdv)}
+                onChange={(e) => {
+                  const misAJour: ParametresBoutique = { ...form, modePdv: e.target.checked };
+                  setForm(misAJour);
+                  onSauvegarderParametres(misAJour);
+                  afficherSucces(
+                    e.target.checked ? 'Mode écran tactile POS activé.' : 'Mode standard rétabli.'
+                  );
+                }}
+                className="h-5 w-5 shrink-0 rounded border-slate-300 text-[#0A3072] focus:ring-blue-600"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+              <div>
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  Impression auto après vente
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Lance directement l&apos;impression du ticket après encaissement.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(form.impressionAutoVente)}
+                onChange={(e) => {
+                  const misAJour: ParametresBoutique = {
+                    ...form,
+                    impressionAutoVente: e.target.checked,
+                  };
+                  setForm(misAJour);
+                  onSauvegarderParametres(misAJour);
+                  afficherSucces(
+                    e.target.checked
+                      ? 'Impression automatique après vente activée.'
+                      : 'Impression automatique désactivée.'
+                  );
+                }}
+                className="h-5 w-5 shrink-0 rounded border-slate-300 text-[#0A3072] focus:ring-blue-600"
+              />
+            </label>
+          </div>
+        </div>
+      </section>
+
       {/* Lecteur / Douchette QR & Codes-barres */}
       <SectionDouchetteParametres
         produits={donnees.produits}
@@ -435,7 +558,7 @@ export default function ParametresPage({
               type="text"
               value={form.piedFacture ?? ''}
               onChange={(e) => setForm({ ...form, piedFacture: e.target.value })}
-              placeholder="Ex: Merci pour votre confiance ! Garantie boutique 3 mois."
+              placeholder="Ex: Merci pour votre confiance ! À conserver au frais."
               className={inputClass}
             />
           </div>

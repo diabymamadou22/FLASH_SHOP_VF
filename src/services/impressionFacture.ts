@@ -114,8 +114,7 @@ function genererPdfA4(
   const estSolde = reste <= 0;
   const nbArticles = vente.lignes.reduce((s, l) => s + l.quantite, 0);
   const messagePied =
-    parametres.piedFacture?.trim() ||
-    'Merci pour votre confiance ! Les articles vendus sont garantis selon nos conditions.';
+    parametres.piedFacture?.trim() || 'Merci pour votre confiance et à bientôt !';
   const palette = getPaletteA4(design);
 
   // Bandeau en-tête selon le design choisi
@@ -366,8 +365,7 @@ function genererPdfA5(
   const paye = vente.estCredit ? Math.min(vente.total, vente.montantPaye ?? 0) : vente.total;
   const reste = Math.max(0, vente.total - paye);
   const messagePied =
-    parametres.piedFacture?.trim() ||
-    'Merci pour votre confiance ! Les articles vendus sont garantis selon nos conditions.';
+    parametres.piedFacture?.trim() || 'Merci pour votre confiance et à bientôt !';
 
   let xBoutique = 10;
   if (logo) {
@@ -496,140 +494,157 @@ function genererPdfA5(
   return doc;
 }
 
-function genererPdfTicket80(
+function genererPdfTicketThermique(
   vente: Vente,
   parametres: ParametresBoutique,
-  logo: LogoPdfResolu | null
+  logo: LogoPdfResolu | null,
+  largeurMm: 58 | 80
 ): jsPDF {
+  const est58 = largeurMm === 58;
+  const marge = est58 ? 3.5 : 5;
+  const centre = largeurMm / 2;
+  const droite = largeurMm - marge;
+  const largeurUtile = largeurMm - marge * 2;
+  const separateur = est58
+    ? '------------------------------'
+    : '------------------------------------------';
   const devise = parametres.devise || 'FCFA';
   const paye = vente.estCredit ? Math.min(vente.total, vente.montantPaye ?? 0) : vente.total;
   const reste = Math.max(0, vente.total - paye);
   const messagePied =
-    parametres.piedFacture?.trim() ||
-    'Merci pour votre confiance ! Les articles vendus sont garantis selon nos conditions.';
+    parametres.piedFacture?.trim() || 'Merci pour votre confiance et à bientôt !';
 
   const aRemiseTicket = (vente.remise ?? 0) > 0;
   const hauteurEstimee = Math.max(
-    158,
-    122 +
-      vente.lignes.length * 11 +
+    est58 ? 148 : 158,
+    (est58 ? 112 : 122) +
+      vente.lignes.length * (est58 ? 12 : 11) +
       (vente.estCredit ? 18 : 0) +
       (vente.estCredit && vente.dateEcheanceCredit ? 5 : 0) +
       (aRemiseTicket ? 9 : 0) +
       (vente.vendeur ? 4 : 0)
   );
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [80, hauteurEstimee] });
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: [largeurMm, hauteurEstimee],
+  });
 
-  let y = 8;
-  if (logo && ajouterLogoDansPdf(doc, logo, 34, y, 12)) {
-    y += 15;
+  // Noir pur pour une impression thermique nette sur machine POS
+  doc.setTextColor(0, 0, 0);
+
+  let y = est58 ? 6 : 8;
+  const tailleLogo = est58 ? 10 : 12;
+  if (logo && ajouterLogoDansPdf(doc, logo, centre - tailleLogo / 2, y, tailleLogo)) {
+    y += tailleLogo + 3;
   }
 
   doc.setFont('courier', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(15, 23, 42);
-  doc.text((parametres.nomBoutique || 'FLASH-SHOP').toUpperCase(), 40, y, { align: 'center' });
-  y += 4.2;
+  doc.setFontSize(est58 ? 9.5 : 11);
+  doc.setTextColor(0, 0, 0);
+  doc.text((parametres.nomBoutique || 'FLASH-SHOP').toUpperCase(), centre, y, { align: 'center' });
+  y += est58 ? 3.8 : 4.2;
 
   doc.setFont('courier', 'normal');
-  doc.setFontSize(7.5);
+  doc.setFontSize(est58 ? 6.5 : 7.5);
   if (parametres.sousTitre) {
-    doc.text(parametres.sousTitre, 40, y, { align: 'center' });
-    y += 3.6;
+    doc.text(parametres.sousTitre, centre, y, { align: 'center', maxWidth: largeurUtile });
+    y += est58 ? 3.2 : 3.6;
   }
-  doc.text(parametres.adresse || '', 40, y, { align: 'center' });
-  y += 3.6;
-  doc.text(`Tél: ${parametres.telephone}`, 40, y, { align: 'center' });
-  y += 4;
+  doc.text(parametres.adresse || '', centre, y, { align: 'center', maxWidth: largeurUtile });
+  y += est58 ? 3.2 : 3.6;
+  doc.text(`Tél: ${parametres.telephone}`, centre, y, { align: 'center' });
+  y += 3.8;
 
-  doc.text('------------------------------------------', 40, y, { align: 'center' });
-  y += 4;
+  doc.text(separateur, centre, y, { align: 'center' });
+  y += 3.8;
 
-  doc.text(`N° Facture: ${vente.numeroFacture}`, 5, y);
-  y += 3.8;
-  doc.text(`Date: ${formatDateHeure(vente.date)}`, 5, y);
-  y += 3.8;
-  doc.text(`Client: ${vente.clientNom}`, 5, y, { maxWidth: 70 });
-  y += 3.8;
+  doc.text(`N° Facture: ${vente.numeroFacture}`, marge, y);
+  y += est58 ? 3.3 : 3.8;
+  doc.text(`Date: ${formatDateHeure(vente.date)}`, marge, y);
+  y += est58 ? 3.3 : 3.8;
+  doc.text(`Client: ${vente.clientNom}`, marge, y, { maxWidth: largeurUtile });
+  y += est58 ? 3.3 : 3.8;
   if (vente.clientTelephone) {
-    doc.text(`Tél client: ${vente.clientTelephone}`, 5, y);
-    y += 3.8;
+    doc.text(`Tél client: ${vente.clientTelephone}`, marge, y);
+    y += est58 ? 3.3 : 3.8;
   }
-  doc.text(`Règlement: ${vente.estCredit ? 'Crédit' : vente.modePaiement}`, 5, y);
-  y += 4;
+  doc.text(`Règlement: ${vente.estCredit ? 'Crédit' : vente.modePaiement}`, marge, y);
+  y += est58 ? 3.5 : 4;
   if (vente.estCredit && vente.dateEcheanceCredit) {
     doc.setFont('courier', 'bold');
-    doc.text(`Échéance: ${formatDateCourte(vente.dateEcheanceCredit)}`, 5, y);
+    doc.text(`Échéance: ${formatDateCourte(vente.dateEcheanceCredit)}`, marge, y);
     doc.setFont('courier', 'normal');
-    y += 4;
+    y += est58 ? 3.5 : 4;
   }
   if (vente.vendeur) {
-    doc.text(`Vendeur: ${vente.vendeur}`, 5, y);
-    y += 4;
+    doc.text(`Vendeur: ${vente.vendeur}`, marge, y);
+    y += est58 ? 3.5 : 4;
   }
 
-  doc.text('------------------------------------------', 40, y, { align: 'center' });
-  y += 4;
+  doc.text(separateur, centre, y, { align: 'center' });
+  y += 3.8;
 
   vente.lignes.forEach((l) => {
     doc.setFont('courier', 'bold');
-    const noms = doc.splitTextToSize(l.nomProduit, 70) as string[];
-    doc.text(noms, 5, y);
-    y += noms.length * 3.5;
+    doc.setFontSize(est58 ? 6.8 : 7.5);
+    const noms = doc.splitTextToSize(l.nomProduit, largeurUtile) as string[];
+    doc.text(noms, marge, y);
+    y += noms.length * (est58 ? 3.1 : 3.5);
 
     doc.setFont('courier', 'normal');
-    doc.text(`${l.quantite} x ${formatPrix(l.prixUnitaire, devise)}`, 5, y);
+    doc.text(`${l.quantite} x ${formatPrix(l.prixUnitaire, devise)}`, marge, y);
     doc.setFont('courier', 'bold');
-    doc.text(formatPrix(l.sousTotal, devise), 75, y, { align: 'right' });
-    y += 4.5;
+    doc.text(formatPrix(l.sousTotal, devise), droite, y, { align: 'right' });
+    y += est58 ? 4 : 4.5;
   });
 
   doc.setFont('courier', 'normal');
-  doc.text('------------------------------------------', 40, y, { align: 'center' });
-  y += 4.5;
+  doc.text(separateur, centre, y, { align: 'center' });
+  y += 4.2;
 
   if (aRemiseTicket) {
     const brut = vente.sousTotalBrut ?? vente.total + (vente.remise ?? 0);
     doc.setFont('courier', 'normal');
-    doc.setFontSize(8);
-    doc.text('SOUS-TOTAL', 5, y);
-    doc.text(formatPrix(brut, devise), 75, y, { align: 'right' });
-    y += 4;
-    doc.text('REMISE', 5, y);
-    doc.text(`-${formatPrix(vente.remise ?? 0, devise)}`, 75, y, { align: 'right' });
-    y += 4.2;
+    doc.setFontSize(est58 ? 7 : 8);
+    doc.text('SOUS-TOTAL', marge, y);
+    doc.text(formatPrix(brut, devise), droite, y, { align: 'right' });
+    y += est58 ? 3.5 : 4;
+    doc.text('REMISE', marge, y);
+    doc.text(`-${formatPrix(vente.remise ?? 0, devise)}`, droite, y, { align: 'right' });
+    y += est58 ? 3.8 : 4.2;
   }
 
   doc.setFont('courier', 'bold');
-  doc.setFontSize(10);
-  doc.text('TOTAL', 5, y);
-  doc.text(formatPrix(vente.total, devise), 75, y, { align: 'right' });
+  doc.setFontSize(est58 ? 8.8 : 10);
+  doc.text('TOTAL', marge, y);
+  doc.text(formatPrix(vente.total, devise), droite, y, { align: 'right' });
 
   if (vente.estCredit) {
-    y += 4.5;
-    doc.setFontSize(8);
-    doc.text('PAYÉ', 5, y);
-    doc.text(formatPrix(paye, devise), 75, y, { align: 'right' });
-    y += 4.2;
-    doc.text('RESTE À PAYER', 5, y);
-    doc.text(formatPrix(reste, devise), 75, y, { align: 'right' });
+    y += est58 ? 4 : 4.5;
+    doc.setFontSize(est58 ? 7 : 8);
+    doc.text('PAYÉ', marge, y);
+    doc.text(formatPrix(paye, devise), droite, y, { align: 'right' });
+    y += est58 ? 3.8 : 4.2;
+    doc.text('RESTE À PAYER', marge, y);
+    doc.text(formatPrix(reste, devise), droite, y, { align: 'right' });
   }
 
-  y += 5;
+  y += est58 ? 4.2 : 5;
   doc.setFont('courier', 'normal');
-  doc.setFontSize(7);
-  doc.text('------------------------------------------', 40, y, { align: 'center' });
-  y += 3.5;
+  doc.setFontSize(est58 ? 6.2 : 7);
+  doc.text(separateur, centre, y, { align: 'center' });
+  y += 3.2;
 
-  dessinerQrVectorielPdf(doc, genererCodeQrVente(vente.numeroFacture), 29, y, 22);
-  y += 25.5;
-  doc.setFontSize(6.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text('Scannez pour retrouver ce reçu', 40, y, { align: 'center' });
-  y += 4;
-  doc.setTextColor(15, 23, 42);
-  doc.setFontSize(7);
-  doc.text(messagePied, 40, y, { align: 'center', maxWidth: 70 });
+  const tailleQr = est58 ? 18 : 22;
+  dessinerQrVectorielPdf(doc, genererCodeQrVente(vente.numeroFacture), centre - tailleQr / 2, y, tailleQr);
+  y += tailleQr + 3.2;
+  doc.setTextColor(0, 0, 0);
+  doc.setFontSize(est58 ? 6 : 6.5);
+  doc.text('Scannez pour retrouver ce reçu', centre, y, { align: 'center' });
+  y += 3.8;
+  doc.setFontSize(est58 ? 6.5 : 7);
+  doc.text(messagePied, centre, y, { align: 'center', maxWidth: largeurUtile });
 
   return doc;
 }
@@ -642,11 +657,9 @@ function creerDocumentPdf(
   designA4?: DesignFactureA4
 ): jsPDF {
   const designEffectif = designA4 ?? parametres.designFactureA4 ?? 'classique_bleu';
-  return format === 'a4_pro'
-    ? genererPdfA4(vente, parametres, designEffectif, logo)
-    : format === 'a5_compact'
-      ? genererPdfA5(vente, parametres, logo)
-      : genererPdfTicket80(vente, parametres, logo);
+  if (format === 'a4_pro') return genererPdfA4(vente, parametres, designEffectif, logo);
+  if (format === 'a5_compact') return genererPdfA5(vente, parametres, logo);
+  return genererPdfTicketThermique(vente, parametres, logo, format === 'ticket_58' ? 58 : 80);
 }
 
 function ouvrirOuTelechargerPdf(doc: jsPDF, nomFichier: string): 'pdf_tab' | 'pdf_download' {
@@ -701,7 +714,17 @@ export function imprimerOuTelechargerFacture(
   format: FormatImpression,
   designA4?: DesignFactureA4
 ): 'print' | 'pdf_tab' | 'pdf_download' {
-  // Hors iframe (onglet navigateur normal ou application PWA installée) : impression directe
+  const root = document.documentElement;
+  root.setAttribute('data-print-format', format);
+
+  const nettoyerFormat = () => {
+    root.removeAttribute('data-print-format');
+    window.removeEventListener('afterprint', nettoyerFormat);
+  };
+  window.addEventListener('afterprint', nettoyerFormat);
+  setTimeout(nettoyerFormat, 8000);
+
+  // Hors iframe (onglet navigateur normal, PWA installée ou machine POS) : impression directe
   if (window.self === window.top) {
     window.print();
     return 'print';
@@ -725,6 +748,7 @@ export function imprimerOuTelechargerFacture(
     return 'print';
   }
 
+  nettoyerFormat();
   const nomFichier = `${vente.numeroFacture}_${format}.pdf`;
   const logoSync = obtenirLogoPdfSync(parametres.logoDataUrl);
   if (logoSync) {

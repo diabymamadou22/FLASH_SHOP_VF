@@ -171,6 +171,8 @@ export type DesignFactureA4 =
   | 'prestige_noir'
   | 'minimal_epure';
 
+export type FormatImpressionFacture = 'ticket_58' | 'ticket_80' | 'a5_compact' | 'a4_pro';
+
 export type ModeLimiteCredit = 'par_client' | 'globale';
 
 export type ThemeApparence = 'clair' | 'sombre';
@@ -189,6 +191,9 @@ export interface ParametresBoutique {
   logoDataUrl?: string;
   piedFacture?: string;
   designFactureA4?: DesignFactureA4;
+  formatImpressionDefaut?: FormatImpressionFacture;
+  modePdv?: boolean;
+  impressionAutoVente?: boolean;
   limiteCredit?: number;
   modeLimiteCredit?: ModeLimiteCredit;
   codeMaitreAdmin?: string;

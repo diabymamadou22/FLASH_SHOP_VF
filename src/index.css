@@ -179,14 +179,41 @@
   animation: qr-scan-line 2.1s ease-in-out infinite;
 }
 
+/* Verrouille un fond blanc et un texte foncé très lisible sur les factures (même en mode sombre) */
+.facture-imprimable {
+  background-color: #ffffff;
+  color: #0f172a;
+  color-scheme: light;
+}
+
+.facture-ticket {
+  background-color: #ffffff;
+  color: #000000;
+  color-scheme: light;
+}
+
+/* Mode écran tactile Point de Vente (POS) : boutons et champs plus faciles à toucher */
+html.mode-pdv main button:not(.pdv-compact) {
+  min-height: 2.5rem;
+}
+
+html.mode-pdv main input:not([type='checkbox']):not([type='radio']),
+html.mode-pdv main select {
+  min-height: 2.6rem;
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
 
   html,
-  body {
+  html.dark,
+  body,
+  html.dark body {
     background: #ffffff !important;
+    color: #000000 !important;
+    color-scheme: light !important;
     margin: 0 !important;
     padding: 0 !important;
     -webkit-print-color-adjust: exact;
@@ -196,7 +223,8 @@
   .print-container {
     position: static !important;
     inset: auto !important;
-    background: transparent !important;
+    background: #ffffff !important;
+    color: #000000 !important;
     padding: 0 !important;
     display: block !important;
     overflow: visible !important;
@@ -207,10 +235,87 @@
     max-width: 100% !important;
     width: 100% !important;
     overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
     border-radius: 0 !important;
+  }
+
+  .facture-imprimable {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* Évite tout texte blanc invisible si l'imprimante désactive l'impression des arrière-plans */
+  .facture-entete {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-bottom: 3px solid #000000 !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+
+  .facture-entete * {
+    color: #000000 !important;
+  }
+
+  .facture-entete-tableau {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-top: 2px solid #000000 !important;
+    border-bottom: 2px solid #000000 !important;
+  }
+
+  .facture-entete-tableau th {
+    color: #000000 !important;
+  }
+
+  .facture-imprimable .text-slate-400,
+  .facture-imprimable .text-slate-500,
+  .facture-imprimable .text-slate-600,
+  .facture-imprimable .text-slate-700,
+  .facture-imprimable .text-slate-800,
+  .facture-imprimable .text-slate-900 {
+    color: #000000 !important;
+  }
+
+  .facture-imprimable td,
+  .facture-imprimable th {
+    color: #000000 !important;
+  }
+
+  /* Optimisation imprimante thermique ticket 58mm */
+  html[data-print-format='ticket_58'] .facture-ticket {
+    width: 54mm !important;
+    max-width: 54mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    font-size: 10px !important;
+    line-height: 1.35 !important;
+    color: #000000 !important;
+  }
+
+  /* Optimisation imprimante thermique ticket 80mm */
+  html[data-print-format='ticket_80'] .facture-ticket {
+    width: 74mm !important;
+    max-width: 74mm !important;
+    margin: 0 auto !important;
+    padding: 2mm !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    color: #000000 !important;
+  }
+
+  .facture-ticket,
+  .facture-ticket * {
+    color: #000000 !important;
+    border-color: #000000 !important;
+    box-shadow: none !important;
   }
 }

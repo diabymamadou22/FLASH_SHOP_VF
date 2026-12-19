@@ -322,7 +322,7 @@ export default function DepensesPage({
                 setLibelle(e.target.value);
                 if (erreur) setErreur('');
               }}
-              placeholder="Ex: Facture d'électricité"
+              placeholder="Ex: Achat glace / facture frigo"
               className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>

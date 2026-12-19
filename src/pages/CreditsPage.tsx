@@ -80,7 +80,9 @@ export default function CreditsPage({
   const [venteDetail, setVenteDetail] = useState<Vente | null>(null);
   const [venteEcheanceEnEdition, setVenteEcheanceEnEdition] = useState<Vente | null>(null);
   const [dateEcheanceEdit, setDateEcheanceEdit] = useState('');
-  const [formatImpression, setFormatImpression] = useState<FormatImpression>('a4_pro');
+  const [formatImpression, setFormatImpression] = useState<FormatImpression>(
+    parametres.formatImpressionDefaut ?? 'a4_pro'
+  );
   const [designA4, setDesignA4] = useState<DesignFactureA4>(
     parametres.designFactureA4 ?? 'classique_bleu'
   );
@@ -102,6 +104,12 @@ export default function CreditsPage({
   useEffect(() => {
     setDesignA4(parametres.designFactureA4 ?? 'classique_bleu');
   }, [parametres.designFactureA4]);
+
+  useEffect(() => {
+    if (parametres.formatImpressionDefaut) {
+      setFormatImpression(parametres.formatImpressionDefaut);
+    }
+  }, [parametres.formatImpressionDefaut]);
 
   useEffect(() => {
     setLimiteInput(String(parametres.limiteCredit ?? 0));
@@ -1151,7 +1159,9 @@ export default function CreditsPage({
                 ? 'max-w-3xl'
                 : formatImpression === 'a5_compact'
                   ? 'max-w-xl'
-                  : 'max-w-md'
+                  : formatImpression === 'ticket_58'
+                    ? 'max-w-sm'
+                    : 'max-w-md'
             }`}
           >
             <div className="no-print mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">

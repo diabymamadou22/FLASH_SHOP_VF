@@ -945,7 +945,7 @@ export default function ProduitsPage({
                             : prev.codeQr,
                       }));
                     }}
-                    placeholder="Ex: TEL-001"
+                    placeholder="Ex: JUS-001"
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
@@ -958,7 +958,7 @@ export default function ProduitsPage({
                       type="text"
                       value={form.codeBarre}
                       onChange={(e) => setForm({ ...form, codeBarre: e.target.value })}
-                      placeholder="Ex: 880609500101"
+                      placeholder="Ex: 5449000000996"
                       className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                     <button
@@ -1049,7 +1049,7 @@ export default function ProduitsPage({
                   required
                   value={form.nom}
                   onChange={(e) => setForm({ ...form, nom: e.target.value })}
-                  placeholder="Ex: Samsung Galaxy A55 (256Go / 8Go)"
+                  placeholder="Ex: Jus de mangue naturel 1L"
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
@@ -1160,7 +1160,7 @@ export default function ProduitsPage({
                   rows={2}
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Caractéristiques techniques du matériel..."
+                  placeholder="Volume, saveur, conditionnement (pack, bouteille, canette)..."
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>

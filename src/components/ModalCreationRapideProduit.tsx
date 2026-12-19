@@ -179,7 +179,7 @@ export default function ModalCreationRapideProduit({
               required
               value={nom}
               onChange={(e) => setNom(e.target.value)}
-              placeholder="Ex: Écouteurs Bluetooth"
+              placeholder="Ex: Jus d'orange 50cl"
               className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
           </div>
@@ -244,7 +244,7 @@ export default function ModalCreationRapideProduit({
                 required
                 value={prixVente}
                 onChange={(e) => setPrixVente(e.target.value)}
-                placeholder="Ex: 5000"
+                placeholder="Ex: 1000"
                 className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
             </div>

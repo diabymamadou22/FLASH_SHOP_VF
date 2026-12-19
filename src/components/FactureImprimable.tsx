@@ -1,10 +1,15 @@
 import { FileText, Palette, Receipt, StickyNote } from 'lucide-react';
 import { genererCodeQrVente } from '../services/qrCode';
-import { DesignFactureA4, ParametresBoutique, Vente } from '../types';
+import {
+  DesignFactureA4,
+  FormatImpressionFacture,
+  ParametresBoutique,
+  Vente,
+} from '../types';
 import { formatDateCourte, formatDateHeure, formatPrix } from '../utils/format';
 import QrCodeImage from './QrCodeImage';
 
-export type FormatImpression = 'a4_pro' | 'ticket_80' | 'a5_compact';
+export type FormatImpression = FormatImpressionFacture;
 
 export const DESIGNS_FACTURE_A4: {
   id: DesignFactureA4;
@@ -28,9 +33,10 @@ interface FactureImprimableProps {
 }
 
 const OPTIONS_FORMAT: { id: FormatImpression; label: string; icone: typeof FileText }[] = [
+  { id: 'ticket_58', label: 'Ticket 58mm', icone: Receipt },
+  { id: 'ticket_80', label: 'Ticket 80mm', icone: Receipt },
+  { id: 'a5_compact', label: 'Reçu A5', icone: StickyNote },
   { id: 'a4_pro', label: 'Facture A4 Pro', icone: FileText },
-  { id: 'a5_compact', label: 'Reçu A5 Compact', icone: StickyNote },
-  { id: 'ticket_80', label: 'Ticket Caisse 80mm', icone: Receipt },
 ];
 
 export default function FactureImprimable({
@@ -48,8 +54,7 @@ export default function FactureImprimable({
   const logoSrc = parametres.logoDataUrl || '/pwa-192x192.png';
   const codeQrVente = genererCodeQrVente(vente.numeroFacture);
   const messagePied =
-    parametres.piedFacture?.trim() ||
-    'Merci pour votre confiance ! Les articles vendus sont garantis selon nos conditions.';
+    parametres.piedFacture?.trim() || 'Merci pour votre confiance et à bientôt !';
 
   const designActif: DesignFactureA4 =
     designA4 ?? parametres.designFactureA4 ?? 'classique_bleu';
@@ -123,7 +128,7 @@ export default function FactureImprimable({
                   key={opt.id}
                   type="button"
                   onClick={() => onChangerFormat(opt.id)}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
                     actif
                       ? 'bg-[#0A3072] text-white shadow-sm'
                       : 'bg-white text-slate-700 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-700'
@@ -172,9 +177,9 @@ export default function FactureImprimable({
 
       {/* FORMAT 1 : FACTURE A4 PRO (4 designs au choix) */}
       {format === 'a4_pro' && (
-        <article className="overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900">
+        <article className="facture-imprimable overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900">
           {/* En-tête officiel de la boutique */}
-          <div className={`flex flex-wrap items-center justify-between gap-4 px-6 py-5 ${classesEnteteA4}`}>
+          <div className={`facture-entete flex flex-wrap items-center justify-between gap-4 px-6 py-5 ${classesEnteteA4}`}>
             <div className="flex items-center gap-3.5">
               <img
                 src={logoSrc}
@@ -266,7 +271,7 @@ export default function FactureImprimable({
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full border-collapse text-xs">
                 <thead>
-                  <tr className={classesEnteteTableauA4}>
+                  <tr className={`facture-entete-tableau ${classesEnteteTableauA4}`}>
                     <th className="px-3 py-2.5 text-left font-semibold">Réf.</th>
                     <th className="px-3 py-2.5 text-left font-semibold">Désignation</th>
                     <th className="px-3 py-2.5 text-right font-semibold">Qté</th>
@@ -274,20 +279,20 @@ export default function FactureImprimable({
                     <th className="px-3 py-2.5 text-right font-semibold">Montant</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-200">
                   {vente.lignes.map((l) => (
                     <tr key={l.produitId} className="even:bg-slate-50/60">
-                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500">
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700">
                         {l.reference}
                       </td>
                       <td className="px-3 py-2.5 font-semibold text-slate-900">{l.nomProduit}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
                         {l.quantite}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-600">
+                      <td className="px-3 py-2.5 text-right font-mono text-slate-800 tabular-nums">
                         {formatPrix(l.prixUnitaire, parametres.devise)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-bold tabular-nums text-slate-900">
+                      <td className="px-3 py-2.5 text-right font-mono font-bold text-slate-900 tabular-nums">
                         {formatPrix(l.sousTotal, parametres.devise)}
                       </td>
                     </tr>
@@ -408,7 +413,7 @@ export default function FactureImprimable({
 
       {/* FORMAT 2 : REÇU COMPACT A5 / DEMI-PAGE */}
       {format === 'a5_compact' && (
-        <article className="mx-auto max-w-[540px] rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
+        <article className="facture-imprimable mx-auto max-w-[540px] rounded-xl border border-slate-300 bg-white p-5 text-slate-900">
           <div className="flex items-start justify-between gap-3 border-b-2 border-[#0A3072] pb-3.5">
             <div className="flex items-center gap-3">
               <img
@@ -547,75 +552,87 @@ export default function FactureImprimable({
         </article>
       )}
 
-      {/* FORMAT 3 : TICKET CAISSE THERMIQUE 80mm */}
-      {format === 'ticket_80' && (
-        <article className="mx-auto max-w-[300px] rounded-lg border border-slate-200 bg-white p-4 font-mono text-[11px] leading-relaxed text-slate-900">
-          <div className="text-center">
+      {/* FORMAT 3 & 4 : TICKET CAISSE THERMIQUE POS (58mm ou 80mm, noir pur haute lisibilité) */}
+      {(format === 'ticket_58' || format === 'ticket_80') && (
+        <article
+          className={`facture-imprimable facture-ticket mx-auto rounded-lg border border-slate-300 bg-white font-mono leading-snug text-black ${
+            format === 'ticket_58' ? 'max-w-[230px] p-2.5 text-[10px]' : 'max-w-[300px] p-4 text-[11px]'
+          }`}
+        >
+          <div className="text-center text-black">
             <img
               src={logoSrc}
               alt={`Logo ${parametres.nomBoutique}`}
               loading="eager"
               decoding="sync"
-              className="mx-auto mb-1.5 h-10 w-10 rounded-lg object-contain"
+              className={`mx-auto mb-1.5 rounded-lg object-contain ${
+                format === 'ticket_58' ? 'h-9 w-9' : 'h-10 w-10'
+              }`}
             />
-            <div className="text-sm font-extrabold uppercase tracking-wide">
+            <div
+              className={`font-extrabold uppercase tracking-wide text-black ${
+                format === 'ticket_58' ? 'text-xs' : 'text-sm'
+              }`}
+            >
               {parametres.nomBoutique}
             </div>
-            <div className="text-[10px] text-slate-600">{parametres.sousTitre}</div>
-            <div className="text-[10px] text-slate-600">{parametres.adresse}</div>
-            <div className="text-[10px] text-slate-600">Tél: {parametres.telephone}</div>
+            {parametres.sousTitre && (
+              <div className="font-medium text-black">{parametres.sousTitre}</div>
+            )}
+            <div className="text-black">{parametres.adresse}</div>
+            <div className="font-semibold text-black">Tél: {parametres.telephone}</div>
           </div>
 
-          <div className="my-2.5 border-t border-dashed border-slate-400" />
+          <div className="my-2 border-t border-dashed border-black" />
 
-          <div className="space-y-0.5 text-[10px]">
-            <div className="flex justify-between">
+          <div className="space-y-0.5 text-black">
+            <div className="flex justify-between gap-2">
               <span>N° Facture:</span>
               <span className="font-bold">{vente.numeroFacture}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>Date:</span>
-              <span>{formatDateHeure(vente.date)}</span>
+              <span className="text-right">{formatDateHeure(vente.date)}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span>Client:</span>
               <span className="truncate text-right font-bold">{vente.clientNom}</span>
             </div>
             {vente.clientTelephone && (
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Tél client:</span>
                 <span>{vente.clientTelephone}</span>
               </div>
             )}
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>Règlement:</span>
-              <span>{vente.estCredit ? 'Crédit' : vente.modePaiement}</span>
+              <span className="font-semibold">{vente.estCredit ? 'Crédit' : vente.modePaiement}</span>
             </div>
             {vente.estCredit && vente.dateEcheanceCredit && (
-              <div className="flex justify-between font-bold">
+              <div className="flex justify-between gap-2 font-bold">
                 <span>Échéance:</span>
                 <span>{formatDateCourte(vente.dateEcheanceCredit)}</span>
               </div>
             )}
             {vente.vendeur && (
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Vendeur:</span>
                 <span>{vente.vendeur}</span>
               </div>
             )}
           </div>
 
-          <div className="my-2.5 border-t border-dashed border-slate-400" />
+          <div className="my-2 border-t border-dashed border-black" />
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 text-black">
             {vente.lignes.map((l) => (
               <div key={l.produitId}>
-                <div className="font-bold">{l.nomProduit}</div>
-                <div className="flex justify-between text-[10px] text-slate-700 tabular-nums">
+                <div className="font-bold text-black">{l.nomProduit}</div>
+                <div className="flex justify-between gap-2 text-black tabular-nums">
                   <span>
                     {l.quantite} x {formatPrix(l.prixUnitaire, parametres.devise)}
                   </span>
-                  <span className="font-bold text-slate-900">
+                  <span className="font-bold text-black">
                     {formatPrix(l.sousTotal, parametres.devise)}
                   </span>
                 </div>
@@ -623,34 +640,41 @@ export default function FactureImprimable({
             ))}
           </div>
 
-          <div className="my-2.5 border-t border-dashed border-slate-400" />
+          <div className="my-2 border-t border-dashed border-black" />
 
-          <div className="space-y-1 tabular-nums">
+          <div className="space-y-1 text-black tabular-nums">
             {(vente.remise ?? 0) > 0 && (
               <>
-                <div className="flex justify-between text-[11px]">
+                <div className="flex justify-between">
                   <span>SOUS-TOTAL</span>
                   <span>
-                    {formatPrix(vente.sousTotalBrut ?? vente.total + (vente.remise ?? 0), parametres.devise)}
+                    {formatPrix(
+                      vente.sousTotalBrut ?? vente.total + (vente.remise ?? 0),
+                      parametres.devise
+                    )}
                   </span>
                 </div>
-                <div className="flex justify-between text-[11px] font-bold">
+                <div className="flex justify-between font-bold">
                   <span>REMISE</span>
                   <span>-{formatPrix(vente.remise ?? 0, parametres.devise)}</span>
                 </div>
               </>
             )}
-            <div className="flex justify-between text-sm font-extrabold">
+            <div
+              className={`flex justify-between font-extrabold text-black ${
+                format === 'ticket_58' ? 'text-xs' : 'text-sm'
+              }`}
+            >
               <span>TOTAL</span>
               <span>{formatPrix(vente.total, parametres.devise)}</span>
             </div>
             {vente.estCredit && (
               <>
-                <div className="flex justify-between text-[11px] font-semibold">
+                <div className="flex justify-between font-semibold">
                   <span>PAYÉ</span>
                   <span>{formatPrix(paye, parametres.devise)}</span>
                 </div>
-                <div className="flex justify-between text-xs font-extrabold">
+                <div className="flex justify-between font-extrabold">
                   <span>RESTE À PAYER</span>
                   <span>{formatPrix(reste, parametres.devise)}</span>
                 </div>
@@ -658,19 +682,23 @@ export default function FactureImprimable({
             )}
           </div>
 
-          <div className="my-2.5 border-t border-dashed border-slate-400" />
+          <div className="my-2 border-t border-dashed border-black" />
 
-          <div className="mt-2.5 flex flex-col items-center gap-1">
+          <div className="mt-2 flex flex-col items-center gap-1">
             <QrCodeImage
               valeur={codeQrVente}
-              taille={140}
+              taille={format === 'ticket_58' ? 120 : 140}
               alt={`QR ticket ${vente.numeroFacture}`}
-              className="h-20 w-20 border border-slate-200"
+              className={`border border-black bg-white ${
+                format === 'ticket_58' ? 'h-16 w-16' : 'h-20 w-20'
+              }`}
             />
-            <span className="text-[9px] text-slate-500">Scannez pour retrouver ce reçu</span>
+            <span className="text-center text-[9px] font-medium text-black">
+              Scannez pour retrouver ce reçu
+            </span>
           </div>
 
-          <div className="mt-2 text-center text-[10px] text-slate-600">{messagePied}</div>
+          <div className="mt-2 text-center font-medium text-black">{messagePied}</div>
         </article>
       )}
     </div>

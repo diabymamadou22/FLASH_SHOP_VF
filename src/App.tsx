@@ -58,6 +58,25 @@ export default function App() {
     return s ? getPageDefautRole(s.role) : 'produits';
   });
   const [menuMobileOuvert, setMenuMobileOuvert] = useState(false);
+  const [menuDesktopMasque, setMenuDesktopMasque] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('flash_shop_sidebar_masquee') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const basculerMenuDesktop = () => {
+    setMenuDesktopMasque((prev) => {
+      const suivant = !prev;
+      try {
+        localStorage.setItem('flash_shop_sidebar_masquee', suivant ? '1' : '0');
+      } catch {
+        // Ignoré si le stockage local est bloqué
+      }
+      return suivant;
+    });
+  };
 
   // Demande de stockage persistant + restauration depuis IndexedDB si nécessaire
   useEffect(() => {
@@ -499,6 +518,8 @@ export default function App() {
         onChangerTheme={changerTheme}
         ouvertMobile={menuMobileOuvert}
         onFermerMobile={() => setMenuMobileOuvert(false)}
+        masqueDesktop={menuDesktopMasque}
+        onBasculerMasqueDesktop={basculerMenuDesktop}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -507,6 +528,8 @@ export default function App() {
           session={session}
           produitsEnAlerte={produitsEnAlerte}
           onOuvrirMenu={() => setMenuMobileOuvert(true)}
+          menuDesktopMasque={menuDesktopMasque}
+          onBasculerMenuDesktop={basculerMenuDesktop}
           onAllerPage={changerPage}
           onDeconnexion={gererDeconnexion}
         />

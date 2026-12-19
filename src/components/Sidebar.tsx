@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Moon,
   Package,
+  PanelLeftClose,
   Settings,
   ShoppingCart,
   Sun,
@@ -25,6 +26,8 @@ interface SidebarProps {
   onChangerTheme: (theme: ThemeApparence) => void;
   ouvertMobile: boolean;
   onFermerMobile: () => void;
+  masqueDesktop?: boolean;
+  onBasculerMasqueDesktop?: () => void;
 }
 
 const ELEMENTS_MENU: { id: PageId; label: string; icone: typeof Home }[] = [
@@ -49,6 +52,8 @@ export default function Sidebar({
   onChangerTheme,
   ouvertMobile,
   onFermerMobile,
+  masqueDesktop = false,
+  onBasculerMasqueDesktop,
 }: SidebarProps) {
   const selectionner = (page: PageId) => {
     onChangerPage(page);
@@ -69,8 +74,12 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`no-print pt-safe pb-safe fixed inset-y-0 left-0 z-40 flex w-64 flex-col justify-between bg-gradient-to-b from-[#0A3072] to-[#061E4A] text-white transition-transform duration-200 dark:border-r dark:border-slate-800 dark:from-slate-900 dark:to-slate-950 lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:translate-x-0 ${
+        className={`no-print pt-safe pb-safe fixed inset-y-0 left-0 z-40 flex w-64 flex-col justify-between bg-gradient-to-b from-[#0A3072] to-[#061E4A] text-white transition-transform duration-200 dark:border-r dark:border-slate-800 dark:from-slate-900 dark:to-slate-950 ${
           ouvertMobile ? 'translate-x-0' : '-translate-x-full'
+        } ${
+          masqueDesktop
+            ? 'lg:hidden'
+            : 'lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:translate-x-0'
         }`}
       >
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -98,6 +107,17 @@ export default function Sidebar({
             >
               <X className="h-5 w-5" />
             </button>
+            {onBasculerMasqueDesktop && (
+              <button
+                type="button"
+                onClick={onBasculerMasqueDesktop}
+                className="hidden rounded-lg p-1.5 text-blue-200 transition-colors hover:bg-white/10 hover:text-white lg:inline-flex"
+                title="Masquer le menu"
+                aria-label="Masquer le menu"
+              >
+                <PanelLeftClose className="h-5 w-5" />
+              </button>
+            )}
           </div>
 
           {/* Sélecteur de thème juste sous le logo / en-tête */}

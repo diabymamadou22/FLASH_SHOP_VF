@@ -11,6 +11,8 @@ import {
   LogOut,
   Menu,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShoppingCart,
   UserCircle2,
@@ -26,6 +28,8 @@ interface HeaderProps {
   session: SessionUtilisateur;
   produitsEnAlerte: Produit[];
   onOuvrirMenu: () => void;
+  menuDesktopMasque?: boolean;
+  onBasculerMenuDesktop?: () => void;
   onAllerPage: (page: PageId) => void;
   onDeconnexion: () => void;
 }
@@ -49,6 +53,8 @@ export default function Header({
   session,
   produitsEnAlerte,
   onOuvrirMenu,
+  menuDesktopMasque = false,
+  onBasculerMenuDesktop,
   onAllerPage,
   onDeconnexion,
 }: HeaderProps) {
@@ -70,6 +76,22 @@ export default function Header({
         >
           <Menu className="h-4 w-4" />
         </button>
+        {onBasculerMenuDesktop && (
+          <button
+            type="button"
+            onClick={onBasculerMenuDesktop}
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white lg:flex"
+            title={menuDesktopMasque ? 'Afficher le menu' : 'Masquer le menu'}
+            aria-label={menuDesktopMasque ? 'Afficher le menu' : 'Masquer le menu'}
+            aria-pressed={menuDesktopMasque}
+          >
+            {menuDesktopMasque ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        )}
         <div className="flex min-w-0 items-center gap-2">
           <IconePage className="h-4 w-4 shrink-0 text-[#0A3072] dark:text-blue-400 sm:h-5 sm:w-5" />
           <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-base">

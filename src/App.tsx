@@ -84,14 +84,25 @@ export default function App() {
     void prechargerLogoPdf(donnees.parametres.logoDataUrl);
   }, [donnees.parametres.logoDataUrl]);
 
-  // Synchronise la classe .dark sur <html> et la couleur système selon les paramètres
-  useEffect(() => {
-    const estSombre = donnees.parametres.theme === 'sombre';
-    document.documentElement.classList.toggle('dark', estSombre);
+  // Synchronise la classe .dark sur <html>, color-scheme et la couleur système
+  const appliquerThemeDom = (theme: ThemeApparence) => {
+    const estSombre = theme === 'sombre';
+    const root = document.documentElement;
+    root.classList.toggle('dark', estSombre);
+    document.body.classList.remove('dark');
+    root.style.colorScheme = estSombre ? 'dark' : 'light';
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaScheme) {
+      metaScheme.setAttribute('content', estSombre ? 'dark' : 'light');
+    }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', estSombre ? '#0f172a' : '#0A3072');
     }
+  };
+
+  useEffect(() => {
+    appliquerThemeDom(donnees.parametres.theme === 'sombre' ? 'sombre' : 'clair');
   }, [donnees.parametres.theme]);
 
   // Liste des produits ayant atteint ou dépassé leur seuil minimal
@@ -456,6 +467,7 @@ export default function App() {
   };
 
   const changerTheme = (nouveauTheme: ThemeApparence) => {
+    appliquerThemeDom(nouveauTheme);
     const themeActuel = donnees.parametres.theme ?? 'clair';
     if (themeActuel === nouveauTheme) return;
     setDonnees((prev) => ({

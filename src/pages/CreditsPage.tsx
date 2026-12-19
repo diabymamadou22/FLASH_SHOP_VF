@@ -1195,7 +1195,7 @@ export default function CreditsPage({
                     {venteDetailCourante.clientTelephone && (
                       <a
                         href={getLienAppel(venteDetailCourante.clientTelephone)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-blue-700 hover:bg-slate-50 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-slate-700"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-slate-50 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-blue-400 dark:hover:bg-slate-700"
                       >
                         <Phone className="h-4 w-4" />
                         Appeler

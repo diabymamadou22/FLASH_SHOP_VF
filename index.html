@@ -19,10 +19,33 @@
     />
     <meta property="og:type" content="website" />
     <meta name="theme-color" content="#0A3072" />
+    <meta name="color-scheme" content="light" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="FLASH-SHOP" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('flash_shop_db_v1');
+          var theme = 'clair';
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.parametres && parsed.parametres.theme === 'sombre') {
+              theme = 'sombre';
+            }
+          }
+          var estSombre = theme === 'sombre';
+          var root = document.documentElement;
+          root.classList.toggle('dark', estSombre);
+          root.style.colorScheme = estSombre ? 'dark' : 'light';
+          var metaScheme = document.querySelector('meta[name="color-scheme"]');
+          if (metaScheme) metaScheme.setAttribute('content', estSombre ? 'dark' : 'light');
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute('content', estSombre ? '#0f172a' : '#0A3072');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="apple-touch-startup-image" href="/pwa-512x512.png" />

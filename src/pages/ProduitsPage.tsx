@@ -265,11 +265,16 @@ export default function ProduitsPage({
       signaleErreur('Veuillez choisir une catégorie.');
       return;
     }
-    if (Number.isNaN(prixAchat) || prixAchat < 0 || Number.isNaN(prixVente) || prixVente <= 0) {
+    if (
+      !Number.isFinite(prixAchat) ||
+      prixAchat < 0 ||
+      !Number.isFinite(prixVente) ||
+      prixVente <= 0
+    ) {
       signaleErreur('Veuillez saisir des prix valides.');
       return;
     }
-    if (Number.isNaN(stock) || stock < 0 || Number.isNaN(seuil) || seuil < 0) {
+    if (!Number.isFinite(stock) || stock < 0 || !Number.isFinite(seuil) || seuil < 0) {
       signaleErreur('Le stock et le seuil doivent être positifs ou nuls.');
       return;
     }

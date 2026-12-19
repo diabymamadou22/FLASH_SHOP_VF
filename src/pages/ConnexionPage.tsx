@@ -227,7 +227,7 @@ export default function ConnexionPage({ parametres, onConnexion }: ConnexionPage
       </div>
 
       {/* Carte centrale glassmorphisme avec bordure cyan lumineuse */}
-      <div className="relative z-10 w-full max-w-[740px] rounded-[28px] border border-cyan-300/60 bg-gradient-to-br from-[#07266B]/75 via-[#051B52]/80 to-[#03123A]/85 px-6 py-7 shadow-[0_0_45px_rgba(34,211,238,0.28),inset_0_0_28px_rgba(59,130,246,0.25)] backdrop-blur-xl sm:px-10 sm:py-8">
+      <div className="relative z-10 w-full max-w-[740px] rounded-[28px] border border-cyan-300/60 bg-[#051B52] bg-gradient-to-br from-[#07266B]/75 via-[#051B52]/80 to-[#03123A]/85 px-6 py-7 shadow-[0_0_45px_rgba(34,211,238,0.28),inset_0_0_28px_rgba(59,130,246,0.25)] backdrop-blur-xl sm:px-10 sm:py-8">
         {/* Reflet lumineux haut de carte */}
         <div
           aria-hidden="true"
@@ -338,7 +338,7 @@ export default function ConnexionPage({ parametres, onConnexion }: ConnexionPage
 
             <button
               type="submit"
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF930F] to-[#FF6A00] text-sm font-bold text-white shadow-[0_8px_22px_rgba(255,115,0,0.45)] transition-all hover:from-[#FFA229] hover:to-[#FF7A14] active:scale-[0.99]"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#FF7A00] bg-gradient-to-r from-[#FF930F] to-[#FF6A00] text-sm font-bold text-white shadow-[0_8px_22px_rgba(255,115,0,0.45)] transition-all hover:from-[#FFA229] hover:to-[#FF7A14] active:scale-[0.99]"
             >
               <LogIn className="h-4 w-4" />
               <span>Se connecter</span>

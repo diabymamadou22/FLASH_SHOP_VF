@@ -91,15 +91,26 @@ export async function demanderStockagePersistant(): Promise<void> {
 }
 
 /**
+ * Indique si une sauvegarde existe déjà dans localStorage.
+ */
+export function aSauvegardeLocalStorage(): boolean {
+  try {
+    return localStorage.getItem(CLE_STORAGE) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Charge les données de manière synchrone au démarrage depuis localStorage.
+ * N'écrit pas les données initiales lorsque localStorage est vide afin de laisser
+ * verifierRestaurationLocale() restaurer une éventuelle sauvegarde IndexedDB intacte.
  */
 export function chargerBase(): BaseDonnees {
   try {
     const brut = localStorage.getItem(CLE_STORAGE);
     if (!brut) {
-      const copie = normaliserBase(structuredClone(DONNEES_INITIALES));
-      localStorage.setItem(CLE_STORAGE, JSON.stringify(copie));
-      return copie;
+      return normaliserBase(structuredClone(DONNEES_INITIALES));
     }
     const parsed = JSON.parse(brut) as Partial<BaseDonnees>;
     return normaliserBase(parsed);
@@ -113,10 +124,19 @@ export function chargerBase(): BaseDonnees {
  * (utile si le navigateur mobile a vidé localStorage après un redémarrage).
  */
 export async function verifierRestaurationLocale(): Promise<BaseDonnees | null> {
-  const brut = localStorage.getItem(CLE_STORAGE);
+  let brut: string | null = null;
+  try {
+    brut = localStorage.getItem(CLE_STORAGE);
+  } catch {
+    brut = null;
+  }
   const dansIdb = await lireIndexedDB();
   if (dansIdb && !brut) {
-    localStorage.setItem(CLE_STORAGE, JSON.stringify(dansIdb));
+    try {
+      localStorage.setItem(CLE_STORAGE, JSON.stringify(dansIdb));
+    } catch {
+      // Stockage local indisponible ou plein
+    }
     return dansIdb;
   }
   return null;

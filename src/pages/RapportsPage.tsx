@@ -163,6 +163,18 @@ export default function RapportsPage({
       };
     });
 
+    const idsCategories = new Set(categories.map((c) => c.id));
+    const sansCategorie = produits.filter((p) => !idsCategories.has(p.categorieId));
+    if (sansCategorie.length > 0) {
+      parCategorie.push({
+        id: '__sans_categorie__',
+        nom: 'Sans catégorie',
+        nbProduits: sansCategorie.length,
+        unites: sansCategorie.reduce((s, p) => s + p.stock, 0),
+        valeur: sansCategorie.reduce((s, p) => s + p.prixAchat * p.stock, 0),
+      });
+    }
+
     const maxValeur = Math.max(1, ...parCategorie.map((c) => c.valeur));
 
     return {
@@ -224,7 +236,7 @@ export default function RapportsPage({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="rapport-imprimable space-y-5">
       {/* Barre de filtrage par période + boutons Imprimer / PDF (masquée à l'impression) */}
       <section className="no-print rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -533,7 +545,7 @@ export default function RapportsPage({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="bg-[#0D357A] text-white dark:bg-slate-800 dark:text-slate-100">
+                  <tr className="facture-entete-tableau bg-[#0D357A] text-white dark:bg-slate-800 dark:text-slate-100">
                     <th className="px-3 py-2">Facture</th>
                     <th className="px-3 py-2">Date</th>
                     <th className="px-3 py-2">Client</th>
@@ -583,7 +595,7 @@ export default function RapportsPage({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="bg-[#0D357A] text-white dark:bg-slate-800 dark:text-slate-100">
+                  <tr className="facture-entete-tableau bg-[#0D357A] text-white dark:bg-slate-800 dark:text-slate-100">
                     <th className="px-3 py-2">Date</th>
                     <th className="px-3 py-2">Libellé</th>
                     <th className="px-3 py-2">Catégorie</th>

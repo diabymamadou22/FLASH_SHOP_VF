@@ -74,7 +74,7 @@ export default function Sidebar({
       )}
 
       <aside
-        className={`no-print pt-safe pb-safe fixed inset-y-0 left-0 z-40 flex w-64 flex-col justify-between bg-gradient-to-b from-[#0A3072] to-[#061E4A] text-white transition-transform duration-200 dark:border-r dark:border-slate-800 dark:from-slate-900 dark:to-slate-950 ${
+        className={`no-print pt-safe pb-safe fixed inset-y-0 left-0 z-40 flex w-64 flex-col justify-between border-r border-slate-200 bg-white text-slate-900 shadow-xl transition-transform duration-200 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 lg:shadow-none ${
           ouvertMobile ? 'translate-x-0' : '-translate-x-full'
         } ${
           masqueDesktop
@@ -84,25 +84,27 @@ export default function Sidebar({
       >
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {/* En-tête de la marque */}
-          <div className="flex items-center justify-between border-b border-white/10 px-5 py-5">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-5 dark:border-slate-800">
             <div className="flex items-center gap-3">
               <img
                 src={parametres.logoDataUrl || '/pwa-192x192.png'}
                 alt={`Logo ${parametres.nomBoutique}`}
                 referrerPolicy="no-referrer"
-                className="h-10 w-10 shrink-0 rounded-xl bg-white/10 object-contain"
+                className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 object-contain dark:border-slate-700 dark:bg-slate-800"
               />
               <div className="min-w-0">
-                <div className="truncate text-lg font-bold tracking-tight text-white">
+                <div className="truncate text-lg font-bold tracking-tight text-slate-950 dark:text-white">
                   {parametres.nomBoutique}
                 </div>
-                <div className="truncate text-xs text-blue-200">{parametres.sousTitre}</div>
+                <div className="truncate text-xs font-medium text-slate-600 dark:text-slate-300">
+                  {parametres.sousTitre}
+                </div>
               </div>
             </div>
             <button
               type="button"
               onClick={onFermerMobile}
-              className="rounded-lg p-1.5 text-blue-200 hover:bg-white/10 hover:text-white lg:hidden"
+              className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white lg:hidden"
               aria-label="Fermer le menu"
             >
               <X className="h-5 w-5" />
@@ -111,7 +113,7 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={onBasculerMasqueDesktop}
-                className="hidden rounded-lg p-1.5 text-blue-200 transition-colors hover:bg-white/10 hover:text-white lg:inline-flex"
+                className="hidden rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white lg:inline-flex"
                 title="Masquer le menu"
                 aria-label="Masquer le menu"
               >
@@ -121,11 +123,11 @@ export default function Sidebar({
           </div>
 
           {/* Sélecteur de thème juste sous le logo / en-tête */}
-          <div className="border-b border-white/10 px-3 py-2.5">
+          <div className="border-b border-slate-200 px-3 py-2.5 dark:border-slate-800">
             <div
               role="group"
               aria-label="Thème d'affichage"
-              className="grid grid-cols-2 gap-1 rounded-lg bg-white/10 p-1"
+              className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
             >
               <button
                 type="button"
@@ -133,8 +135,8 @@ export default function Sidebar({
                 aria-pressed={!estThemeSombre}
                 className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
                   !estThemeSombre
-                    ? 'bg-white text-[#0A3072] shadow-sm'
-                    : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white text-slate-950 shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-200 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white'
                 }`}
               >
                 <Sun className="h-3.5 w-3.5 shrink-0" />
@@ -146,8 +148,8 @@ export default function Sidebar({
                 aria-pressed={estThemeSombre}
                 className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
                   estThemeSombre
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#0A3072] text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-slate-200 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white'
                 }`}
               >
                 <Moon className="h-3.5 w-3.5 shrink-0" />
@@ -168,13 +170,17 @@ export default function Sidebar({
                   key={item.id}
                   type="button"
                   onClick={() => selectionner(item.id)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors whitespace-nowrap ${
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors whitespace-nowrap ${
                     estActif
-                      ? 'bg-orange-500 text-white shadow-sm'
-                      : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                      ? 'bg-[#0A3072] font-semibold text-white shadow-sm dark:bg-orange-500 dark:text-white'
+                      : 'font-semibold text-slate-950 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <Icone className="h-4 w-4 shrink-0" />
+                  <Icone
+                    className={`h-4 w-4 shrink-0 ${
+                      estActif ? 'text-white' : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  />
                   <span className="truncate">{item.label}</span>
                 </button>
               );

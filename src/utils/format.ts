@@ -4,6 +4,7 @@ import { StatutStock } from '../types';
  * Formate un montant numérique avec séparateur de milliers (ex: 280 000).
  */
 export function formatNombre(valeur: number): string {
+  if (!Number.isFinite(valeur)) return '0';
   return Math.round(valeur)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');

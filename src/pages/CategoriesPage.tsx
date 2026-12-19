@@ -44,21 +44,32 @@ export default function CategoriesPage({
 
   const soumettre = (e: FormEvent) => {
     e.preventDefault();
-    if (!nom.trim()) {
+    const nomPropre = nom.trim();
+    if (!nomPropre) {
       setMessageErreur('Le nom de la catégorie est obligatoire.');
+      return;
+    }
+
+    const doublon = categories.some(
+      (c) =>
+        c.id !== categorieEnEdition?.id &&
+        c.nom.trim().toLowerCase() === nomPropre.toLowerCase()
+    );
+    if (doublon) {
+      setMessageErreur(`La catégorie "${nomPropre}" existe déjà.`);
       return;
     }
 
     if (categorieEnEdition) {
       onModifierCategorie({
         ...categorieEnEdition,
-        nom: nom.trim(),
+        nom: nomPropre,
         description: description.trim(),
       });
     } else {
       onAjouterCategorie({
         id: genererId('cat'),
-        nom: nom.trim(),
+        nom: nomPropre,
         description: description.trim(),
       });
     }

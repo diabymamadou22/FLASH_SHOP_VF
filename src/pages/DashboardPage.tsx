@@ -235,10 +235,10 @@ export default function DashboardPage({ donnees, role, onAllerPage }: DashboardP
                   </div>
                   <span
                     className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
-                      p.stock === 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
+                      p.stock <= 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
                     }`}
                   >
-                    {p.stock === 0 ? 'Rupture (0)' : `${p.stock} en stock`}
+                    {p.stock <= 0 ? 'Rupture (0)' : `${p.stock} en stock`}
                   </span>
                 </div>
               ))}

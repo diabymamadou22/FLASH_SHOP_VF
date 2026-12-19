@@ -559,11 +559,37 @@ export default function VentesCaissePage({
       return;
     }
 
-    const maintenant = new Date().toISOString();
-    const numero = String(nombreVentesExistantes + 1).padStart(3, '0');
+    // Vérifie que le stock actuel couvre bien chaque ligne du panier
+    for (const ligne of panier) {
+      const produitActuel = produits.find((p) => p.id === ligne.produitId);
+      if (!produitActuel) {
+        signaleErreur(`Le produit "${ligne.nomProduit}" n'existe plus dans le catalogue.`);
+        return;
+      }
+      if (ligne.quantite > produitActuel.stock) {
+        signaleErreur(
+          `Stock insuffisant pour "${produitActuel.nom}" (${produitActuel.stock} disponible(s)).`
+        );
+        return;
+      }
+    }
+
+    const maintenantDate = new Date();
+    const maintenant = maintenantDate.toISOString();
+    const annee = maintenantDate.getFullYear();
+    const prefixeAnnee = `FAC-${annee}-`;
+    let maxSeq = 0;
+    for (const v of ventes) {
+      if (v.numeroFacture.startsWith(prefixeAnnee)) {
+        const resteNum = v.numeroFacture.slice(prefixeAnnee.length);
+        const val = /^\d+$/.test(resteNum) ? Number(resteNum) : 0;
+        if (val > maxSeq) maxSeq = val;
+      }
+    }
+    const numero = String(Math.max(maxSeq, 0) + 1).padStart(3, '0');
     const nouvelleVente: Vente = {
       id: genererId('v'),
-      numeroFacture: `FAC-2026-${numero}`,
+      numeroFacture: `${prefixeAnnee}${numero}`,
       date: maintenant,
       clientNom: nomPropre || 'Client comptoir',
       clientTelephone: telephonePropre || undefined,

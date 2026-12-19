@@ -207,7 +207,7 @@ export default function ModalCodeQrProduit({
         {/* Aperçu de l'étiquette imprimable */}
         <div className="mx-auto max-w-[270px] overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-white text-center shadow-xs">
           {afficherBoutique && (
-            <div className="bg-[#0A3072] px-3 py-2 text-xs font-bold uppercase tracking-wider text-white">
+            <div className="facture-entete bg-[#0A3072] px-3 py-2 text-xs font-bold uppercase tracking-wider text-white">
               {boutiqueAffichee}
             </div>
           )}

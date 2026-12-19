@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Header from './components/Header';
 import MobileBottomNav from './components/MobileBottomNav';
 import Sidebar from './components/Sidebar';
@@ -23,6 +23,7 @@ import {
   sauvegarderSession,
 } from './services/auth';
 import {
+  aSauvegardeLocalStorage,
   chargerBase,
   demanderStockagePersistant,
   sauvegarderBase,
@@ -46,7 +47,7 @@ import {
   Utilisateur,
   Vente,
 } from './types';
-import { formatPrix, genererId, getStatutStock } from './utils/format';
+import { genererId, getStatutStock } from './utils/format';
 
 export default function App() {
   const toast = useToast();
@@ -78,18 +79,40 @@ export default function App() {
     });
   };
 
+  const pretPourSauvegardeRef = useRef<boolean>(aSauvegardeLocalStorage());
+  const donneesRef = useRef<BaseDonnees>(donnees);
+  donneesRef.current = donnees;
+
   // Demande de stockage persistant + restauration depuis IndexedDB si nécessaire
   useEffect(() => {
     void demanderStockagePersistant();
-    void verifierRestaurationLocale().then((restauree) => {
-      if (restauree) {
-        setDonnees(restauree);
-      }
-    });
+    if (pretPourSauvegardeRef.current) {
+      return;
+    }
+    let annule = false;
+    void verifierRestaurationLocale()
+      .then((restauree) => {
+        if (annule) return;
+        pretPourSauvegardeRef.current = true;
+        if (restauree) {
+          setDonnees(restauree);
+        } else {
+          sauvegarderBase(donneesRef.current);
+        }
+      })
+      .catch(() => {
+        if (!annule) {
+          pretPourSauvegardeRef.current = true;
+        }
+      });
+    return () => {
+      annule = true;
+    };
   }, []);
 
   // Sauvegarde automatique dans localStorage et IndexedDB à chaque modification
   useEffect(() => {
+    if (!pretPourSauvegardeRef.current) return;
     sauvegarderBase(donnees);
   }, [donnees]);
 
@@ -238,12 +261,20 @@ export default function App() {
   // --- Ventes & Suppression du Chiffre d'affaires ---
   const validerVente = (vente: Vente) => {
     setDonnees((prev) => {
+      const quantitesVendues = new Map<string, number>();
+      for (const ligne of vente.lignes) {
+        quantitesVendues.set(
+          ligne.produitId,
+          (quantitesVendues.get(ligne.produitId) ?? 0) + ligne.quantite
+        );
+      }
+
       const produitsMisAJour = prev.produits.map((produit) => {
-        const ligne = vente.lignes.find((l) => l.produitId === produit.id);
-        if (!ligne) return produit;
+        const qte = quantitesVendues.get(produit.id);
+        if (!qte) return produit;
         return {
           ...produit,
-          stock: Math.max(0, produit.stock - ligne.quantite),
+          stock: Math.max(0, produit.stock - qte),
         };
       });
 

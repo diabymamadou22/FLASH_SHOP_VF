@@ -281,12 +281,30 @@ html.mode-pdv main select {
   .facture-imprimable .text-slate-600,
   .facture-imprimable .text-slate-700,
   .facture-imprimable .text-slate-800,
-  .facture-imprimable .text-slate-900 {
+  .facture-imprimable .text-slate-900,
+  .rapport-imprimable .text-slate-400,
+  .rapport-imprimable .text-slate-500,
+  .rapport-imprimable .text-slate-600,
+  .rapport-imprimable .text-slate-700,
+  .rapport-imprimable .text-slate-800,
+  .rapport-imprimable .text-slate-900,
+  .rapport-imprimable .dark\:text-slate-100,
+  .rapport-imprimable .dark\:text-slate-200,
+  .rapport-imprimable .dark\:text-slate-300,
+  .rapport-imprimable .dark\:text-slate-400 {
     color: #000000 !important;
   }
 
+  .rapport-imprimable section,
+  .rapport-imprimable > div > div {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+  }
+
   .facture-imprimable td,
-  .facture-imprimable th {
+  .facture-imprimable th,
+  .rapport-imprimable td,
+  .rapport-imprimable th {
     color: #000000 !important;
   }
 

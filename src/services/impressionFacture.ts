@@ -717,8 +717,26 @@ export function imprimerOuTelechargerFacture(
   const root = document.documentElement;
   root.setAttribute('data-print-format', format);
 
+  const idStylePage = 'flash-shop-print-page';
+  const ancienStyle = document.getElementById(idStylePage);
+  if (ancienStyle) ancienStyle.remove();
+
+  const stylePage = document.createElement('style');
+  stylePage.id = idStylePage;
+  if (format === 'ticket_80') {
+    stylePage.textContent = '@page { size: 80mm auto; margin: 0mm; }';
+  } else if (format === 'ticket_58') {
+    stylePage.textContent = '@page { size: 58mm auto; margin: 0mm; }';
+  } else if (format === 'a5_compact') {
+    stylePage.textContent = '@page { size: A5 portrait; margin: 8mm; }';
+  } else {
+    stylePage.textContent = '@page { size: A4 portrait; margin: 10mm; }';
+  }
+  document.head.appendChild(stylePage);
+
   const nettoyerFormat = () => {
     root.removeAttribute('data-print-format');
+    document.getElementById(idStylePage)?.remove();
     window.removeEventListener('afterprint', nettoyerFormat);
   };
   window.addEventListener('afterprint', nettoyerFormat);

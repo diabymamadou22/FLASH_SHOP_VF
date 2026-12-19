@@ -1,10 +1,12 @@
-import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
+  Camera,
   CheckCircle2,
   Download,
   Minus,
+  Package,
   Percent,
   Plus,
   Printer,
@@ -33,7 +35,11 @@ import {
   telechargerPdfFacture,
 } from '../services/impressionFacture';
 import { chargerPreferencesScan } from '../services/preferencesScan';
-import { obtenirCodeQrProduit, trouverProduitParCodeScanne } from '../services/qrCode';
+import {
+  adapterCodeDouchette,
+  obtenirCodeQrProduit,
+  trouverProduitParCodeScanne,
+} from '../services/qrCode';
 import {
   Categorie,
   DesignFactureA4,
@@ -44,6 +50,7 @@ import {
   Vente,
 } from '../types';
 import { formatDateCourte, formatPrix, genererId } from '../utils/format';
+import { compresserImageProduit } from '../utils/imageProduit';
 
 interface VentesCaissePageProps {
   produits: Produit[];
@@ -54,6 +61,8 @@ interface VentesCaissePageProps {
   vendeurNom?: string;
   onValiderVente: (vente: Vente) => void;
   onAjouterProduit: (produit: Produit) => void;
+  onModifierProduit?: (produit: Produit) => void;
+  peutModifierProduit?: boolean;
 }
 
 interface ClientConnu {
@@ -70,9 +79,44 @@ export default function VentesCaissePage({
   vendeurNom,
   onValiderVente,
   onAjouterProduit,
+  onModifierProduit,
+  peutModifierProduit = false,
 }: VentesCaissePageProps) {
   const toast = useToast();
   const [recherche, setRecherche] = useState('');
+  const inputImageRapideRef = useRef<HTMLInputElement | null>(null);
+  const produitImageCibleRef = useRef<Produit | null>(null);
+
+  const produitParId = useMemo(() => {
+    const map = new Map<string, Produit>();
+    for (const p of produits) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [produits]);
+
+  const choisirPhotoRapide = (produit: Produit) => {
+    produitImageCibleRef.current = produit;
+    inputImageRapideRef.current?.click();
+  };
+
+  const gererImageRapide = async (e: ChangeEvent<HTMLInputElement>) => {
+    const fichier = e.target.files?.[0];
+    e.target.value = '';
+    const cible = produitImageCibleRef.current;
+    produitImageCibleRef.current = null;
+    if (!fichier || !cible || !onModifierProduit) return;
+    try {
+      const imageDataUrl = await compresserImageProduit(fichier);
+      onModifierProduit({ ...cible, imageDataUrl });
+      toast.succes('Photo enregistrée', `Image ajoutée pour ${cible.nom}.`);
+    } catch (err) {
+      toast.erreur(
+        'Photo invalide',
+        err instanceof Error ? err.message : "Impossible d'importer cette image."
+      );
+    }
+  };
   const [panier, setPanier] = useState<LigneVente[]>([]);
   const [panierOuvert, setPanierOuvert] = useState(false);
   const [clientNom, setClientNom] = useState('');
@@ -332,11 +376,16 @@ export default function VentesCaissePage({
 
   const gererToucheRecherche = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
-    const terme = recherche.trim();
-    if (!terme) return;
+    const termeBrut = recherche.trim();
+    if (!termeBrut) return;
     e.preventDefault();
 
-    const exact = trouverProduitParCodeScanne(produits, terme);
+    const modeClavier = chargerPreferencesScan().modeClavierDouchette;
+    const termeCorrige = adapterCodeDouchette(termeBrut, modeClavier);
+
+    const exact =
+      trouverProduitParCodeScanne(produits, termeCorrige) ??
+      (termeCorrige !== termeBrut ? trouverProduitParCodeScanne(produits, termeBrut) : null);
     if (exact) {
       traiterCodeScanne(obtenirCodeQrProduit(exact), true);
       setRecherche('');
@@ -350,7 +399,7 @@ export default function VentesCaissePage({
     }
 
     if (produitsDisponibles.length === 0) {
-      traiterCodeScanne(terme, true);
+      traiterCodeScanne(termeCorrige, true);
     }
   };
 
@@ -660,6 +709,13 @@ export default function VentesCaissePage({
 
       {/* Grille des produits en pleine largeur */}
       <section className="no-print">
+        <input
+          ref={inputImageRapideRef}
+          type="file"
+          accept="image/*"
+          onChange={(e) => void gererImageRapide(e)}
+          className="hidden"
+        />
         {produitsDisponibles.length === 0 ? (
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
             Aucun produit ne correspond à votre recherche.
@@ -671,25 +727,58 @@ export default function VentesCaissePage({
               return (
                 <div
                   key={p.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 transition-shadow hover:shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                  className="group flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-sm dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div>
-                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono font-semibold">{p.reference}</span>
-                      <span
-                        className={`font-mono font-semibold tabular-nums ${
-                          p.stock === 0
-                            ? 'text-red-600 dark:text-red-400'
-                            : 'text-emerald-700 dark:text-emerald-400'
-                        }`}
-                      >
-                        Stock: {p.stock}
-                      </span>
+                    {/* Zone image produit */}
+                    <div className="relative flex h-36 w-full items-center justify-center overflow-hidden bg-slate-100 dark:bg-slate-800/80">
+                      {p.imageDataUrl ? (
+                        <img
+                          src={p.imageDataUrl}
+                          alt={p.nom}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Package className="h-9 w-9 text-slate-300 dark:text-slate-600" />
+                      )}
+
+                      {peutModifierProduit && onModifierProduit && (
+                        <button
+                          type="button"
+                          onClick={() => choisirPhotoRapide(p)}
+                          title={p.imageDataUrl ? 'Changer la photo' : 'Ajouter une photo'}
+                          aria-label={
+                            p.imageDataUrl
+                              ? `Changer la photo de ${p.nom}`
+                              : `Ajouter une photo à ${p.nom}`
+                          }
+                          className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900/65 text-white backdrop-blur-sm transition-colors hover:bg-[#0A3072]"
+                        >
+                          <Camera className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
-                    <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">{p.nom}</h3>
+
+                    <div className="p-3.5 pb-0">
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono font-semibold">{p.reference}</span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            p.stock === 0
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
+                          Stock: {p.stock}
+                        </span>
+                      </div>
+                      <h3 className="mt-1.5 line-clamp-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {p.nom}
+                      </h3>
+                    </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 p-3.5 pt-3 dark:border-slate-800">
                     <span className="font-mono text-sm font-bold text-blue-700 tabular-nums dark:text-blue-400">
                       {formatPrix(p.prixVente, parametres.devise)}
                     </span>
@@ -768,11 +857,24 @@ export default function VentesCaissePage({
                 </p>
               ) : (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {panier.map((ligne) => (
+                  {panier.map((ligne) => {
+                    const imageLigne = produitParId.get(ligne.produitId)?.imageDataUrl;
+                    return (
                     <div
                       key={ligne.produitId}
-                      className="flex items-center justify-between gap-2 py-3"
+                      className="flex items-center justify-between gap-2.5 py-3"
                     >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+                        {imageLigne ? (
+                          <img
+                            src={imageLigne}
+                            alt={ligne.nomProduit}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <Package className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                        )}
+                      </div>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {ligne.nomProduit}
@@ -812,7 +914,8 @@ export default function VentesCaissePage({
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

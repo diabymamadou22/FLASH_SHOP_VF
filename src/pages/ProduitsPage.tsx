@@ -17,6 +17,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import ChampImageProduit from '../components/ChampImageProduit';
 import ModalCodeQrProduit from '../components/ModalCodeQrProduit';
 import ModalPlancheEtiquettes from '../components/ModalPlancheEtiquettes';
 import QrCodeImage from '../components/QrCodeImage';
@@ -56,6 +57,7 @@ interface FormulaireProduit {
   prixVente: string;
   stock: string;
   seuil: string;
+  imageDataUrl: string;
 }
 
 export default function ProduitsPage({
@@ -81,7 +83,9 @@ export default function ProduitsPage({
   const [produitQr, setProduitQr] = useState<Produit | null>(null);
   const [produitASupprimer, setProduitASupprimer] = useState<Produit | null>(null);
   const [dernierProduitCree, setDernierProduitCree] = useState<Produit | null>(null);
-  const [scannerMode, setScannerMode] = useState<'recherche' | 'codeBarre' | null>(null);
+  const [scannerMode, setScannerMode] = useState<'recherche' | 'codeBarre' | 'ajoutRapide' | null>(
+    null
+  );
   const [plancheOuverte, setPlancheOuverte] = useState(false);
   const [erreurForm, setErreurForm] = useState('');
   const [confirmeVenteAPerte, setConfirmeVenteAPerte] = useState(false);
@@ -98,6 +102,7 @@ export default function ProduitsPage({
     prixVente: '',
     stock: '0',
     seuil: '10',
+    imageDataUrl: '',
   });
 
   // Calcul des 4 indicateurs en haut de page
@@ -165,7 +170,7 @@ export default function ProduitsPage({
   const debut = (pageSecurisee - 1) * parPage;
   const produitsPage = produitsFiltres.slice(debut, debut + parPage);
 
-  const ouvrirAjout = () => {
+  const ouvrirAjout = (codeBarreInitial = '') => {
     const referenceAuto = genererReferenceProduit(produits);
     const codesExistants = produits.map((p) => obtenirCodeQrProduit(p));
     const codeQrAuto = genererCodeQr(referenceAuto, codesExistants);
@@ -175,7 +180,7 @@ export default function ProduitsPage({
     setCodeQrPersonnalise(false);
     setForm({
       reference: referenceAuto,
-      codeBarre: '',
+      codeBarre: codeBarreInitial.trim(),
       codeQr: codeQrAuto,
       nom: '',
       description: '',
@@ -184,6 +189,7 @@ export default function ProduitsPage({
       prixVente: '',
       stock: '0',
       seuil: '10',
+      imageDataUrl: '',
     });
     setModalFormOuverte(true);
   };
@@ -204,6 +210,7 @@ export default function ProduitsPage({
       prixVente: String(produit.prixVente),
       stock: String(produit.stock),
       seuil: String(produit.seuil),
+      imageDataUrl: produit.imageDataUrl ?? '',
     });
     setModalFormOuverte(true);
   };
@@ -320,6 +327,7 @@ export default function ProduitsPage({
         prixVente,
         stock,
         seuil,
+        imageDataUrl: form.imageDataUrl || undefined,
       });
     } else {
       const nouveauProduit: Produit = {
@@ -335,6 +343,7 @@ export default function ProduitsPage({
         stock,
         seuil,
         dateAjout: new Date().toISOString(),
+        imageDataUrl: form.imageDataUrl || undefined,
       };
       onAjouterProduit(nouveauProduit);
       setDernierProduitCree(nouveauProduit);
@@ -424,7 +433,7 @@ export default function ProduitsPage({
         {!lectureSeule && (
           <button
             type="button"
-            onClick={ouvrirAjout}
+            onClick={() => ouvrirAjout()}
             className="col-span-2 flex h-full min-h-[72px] items-center justify-center gap-2 rounded-xl bg-blue-700 p-3.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 whitespace-nowrap sm:min-h-[78px] sm:p-4 xl:col-span-1"
           >
             <Plus className="h-5 w-5 shrink-0" />
@@ -491,6 +500,18 @@ export default function ProduitsPage({
             <option value="rupture">Rupture de stock</option>
           </select>
 
+          {!lectureSeule && (
+            <button
+              type="button"
+              onClick={() => setScannerMode('ajoutRapide')}
+              className="col-span-2 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-[#0A3072] transition-colors hover:bg-blue-100 sm:col-span-1 sm:text-sm dark:border-blue-800/70 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/50"
+              title="Scanner un code-barres pour ajouter rapidement un produit"
+            >
+              <ScanLine className="h-4 w-4 shrink-0" />
+              <span className="whitespace-nowrap">Ajouter par code-barres</span>
+            </button>
+          )}
+
           {produits.length > 0 && (
             <button
               type="button"
@@ -553,6 +574,16 @@ export default function ProduitsPage({
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Modifiez vos filtres ou ajoutez un nouveau produit en boutique.
             </p>
+            {!lectureSeule && recherche.trim() && (
+              <button
+                type="button"
+                onClick={() => ouvrirAjout(recherche.trim())}
+                className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A3072] px-3.5 text-xs font-semibold text-white hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600"
+              >
+                <Plus className="h-4 w-4" />
+                Créer avec le code « {recherche.trim()} »
+              </button>
+            )}
           </div>
         ) : (
           produitsPage.map((produit) => {
@@ -562,12 +593,27 @@ export default function ProduitsPage({
                 key={produit.id}
                 className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {produit.reference} · {nomCategorieParId[produit.categorieId] ?? 'Non classé'}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+                      {produit.imageDataUrl ? (
+                        <img
+                          src={produit.imageDataUrl}
+                          alt={produit.nom}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Package className="h-5 w-5 text-slate-400 dark:text-slate-500" />
+                      )}
                     </div>
-                    <h3 className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100">{produit.nom}</h3>
+                    <div className="min-w-0">
+                      <div className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {produit.reference} · {nomCategorieParId[produit.categorieId] ?? 'Non classé'}
+                      </div>
+                      <h3 className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {produit.nom}
+                      </h3>
+                    </div>
                   </div>
                   <div className="shrink-0">{afficherStatut(produit.stock, produit.seuil)}</div>
                 </div>
@@ -671,6 +717,16 @@ export default function ProduitsPage({
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                       Modifiez vos filtres ou ajoutez un nouveau produit en boutique.
                     </p>
+                    {!lectureSeule && recherche.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => ouvrirAjout(recherche.trim())}
+                        className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A3072] px-3.5 text-xs font-semibold text-white hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Créer un produit avec le code « {recherche.trim()} »
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -693,12 +749,29 @@ export default function ProduitsPage({
                         </button>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">{produit.nom}</div>
-                        {produit.description && (
-                          <div className="max-w-xs truncate text-xs text-slate-500 dark:text-slate-400">
-                            {produit.description}
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+                            {produit.imageDataUrl ? (
+                              <img
+                                src={produit.imageDataUrl}
+                                alt={produit.nom}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <Package className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                            )}
                           </div>
-                        )}
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              {produit.nom}
+                            </div>
+                            {produit.description && (
+                              <div className="max-w-xs truncate text-xs text-slate-500 dark:text-slate-400">
+                                {produit.description}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-slate-700 whitespace-nowrap dark:text-slate-300">
                         {nomCategorieParId[produit.categorieId] ?? 'Non classé'}
@@ -878,24 +951,25 @@ export default function ProduitsPage({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Code-barres
+                    Code-barres (caméra ou douchette)
                   </label>
-                  <div className="relative">
+                  <div className="flex gap-1.5">
                     <input
                       type="text"
                       value={form.codeBarre}
                       onChange={(e) => setForm({ ...form, codeBarre: e.target.value })}
                       placeholder="Ex: 880609500101"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-3 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                     />
                     <button
                       type="button"
                       onClick={() => setScannerMode('codeBarre')}
-                      title="Scanner le code-barres"
+                      title="Scanner le code-barres avec la caméra ou la douchette"
                       aria-label="Scanner le code-barres du produit"
-                      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-[#0A3072] dark:hover:bg-slate-700 dark:hover:text-blue-300"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0A3072] px-2.5 text-xs font-semibold text-white hover:bg-blue-900 dark:bg-blue-700 dark:hover:bg-blue-600"
                     >
                       <ScanLine className="h-4 w-4" />
+                      <span>Scanner</span>
                     </button>
                   </div>
                   {!verificationCodeBarre.valide && verificationCodeBarre.message && (
@@ -906,6 +980,13 @@ export default function ProduitsPage({
                   )}
                 </div>
               </div>
+
+              {/* Photo du produit (affichée en caisse et dans le catalogue) */}
+              <ChampImageProduit
+                valeur={form.imageDataUrl}
+                nomProduit={form.nom}
+                onChange={(imageDataUrl) => setForm((prev) => ({ ...prev, imageDataUrl }))}
+              />
 
               {/* Aperçu et code QR généré automatiquement */}
               <div className="flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3 dark:border-slate-700 dark:bg-slate-800/70">
@@ -1122,6 +1203,16 @@ export default function ProduitsPage({
               </button>
             </div>
 
+            {produitDetail.imageDataUrl && (
+              <div className="mb-4 flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/60">
+                <img
+                  src={produitDetail.imageDataUrl}
+                  alt={produitDetail.nom}
+                  className="h-44 w-full object-cover"
+                />
+              </div>
+            )}
+
             <dl className="space-y-2.5 text-sm">
               <div className="flex justify-between">
                 <dt className="text-slate-500 dark:text-slate-400">Catégorie</dt>
@@ -1267,14 +1358,22 @@ export default function ProduitsPage({
         onFermer={() => setPlancheOuverte(false)}
       />
 
-      {/* Scanner pour rechercher un produit ou remplir son code-barres */}
+      {/* Scanner pour rechercher un produit, remplir son code-barres ou ajouter rapidement */}
       <ScannerCodeModal
         ouvert={scannerMode !== null}
-        titre={scannerMode === 'codeBarre' ? 'Scanner le code-barres' : 'Rechercher par scan'}
+        titre={
+          scannerMode === 'codeBarre'
+            ? 'Scanner le code-barres'
+            : scannerMode === 'ajoutRapide'
+              ? 'Ajouter un produit par code-barres'
+              : 'Rechercher par scan'
+        }
         sousTitre={
           scannerMode === 'codeBarre'
             ? 'Le code lu sera renseigné dans le champ code-barres'
-            : 'Scannez un code QR ou code-barres pour retrouver le produit'
+            : scannerMode === 'ajoutRapide'
+              ? 'Scannez un code-barres pour pré-remplir la fiche du nouveau produit'
+              : 'Scannez un code QR ou code-barres pour retrouver le produit'
         }
         onCodeDetecte={(code) => {
           if (scannerMode === 'codeBarre') {
@@ -1282,6 +1381,26 @@ export default function ProduitsPage({
             return { statut: 'succes', titre: 'Code-barres capturé', detail: code };
           }
           const trouve = trouverProduitParCodeScanne(produits, code);
+          if (scannerMode === 'ajoutRapide') {
+            if (trouve) {
+              setRecherche(trouve.reference);
+              setFiltreCategorie('toutes');
+              setFiltreStatut('tous');
+              setPageActuelle(1);
+              return {
+                statut: 'attention',
+                titre: 'Produit déjà enregistré',
+                detail: `${trouve.nom} (${trouve.reference})`,
+              };
+            }
+            setScannerMode(null);
+            ouvrirAjout(code);
+            return {
+              statut: 'succes',
+              titre: 'Code-barres prêt',
+              detail: code,
+            };
+          }
           if (trouve) {
             setRecherche(trouve.reference);
             setFiltreCategorie('toutes');
@@ -1295,8 +1414,17 @@ export default function ProduitsPage({
             statut: 'erreur',
             titre: 'Produit introuvable',
             detail: `Code : ${code}`,
+            codeInconnu: !lectureSeule ? code : undefined,
           };
         }}
+        onCreerProduitInconnu={
+          !lectureSeule
+            ? (code) => {
+                setScannerMode(null);
+                ouvrirAjout(code);
+              }
+            : undefined
+        }
         onFermer={() => setScannerMode(null)}
       />
     </div>

@@ -541,6 +541,8 @@ export default function App() {
               vendeurNom={session.nomUtilisateur || session.nom}
               onValiderVente={validerVente}
               onAjouterProduit={ajouterProduit}
+              onModifierProduit={modifierProduit}
+              peutModifierProduit={session.role !== 'caissier'}
             />
           )}
 

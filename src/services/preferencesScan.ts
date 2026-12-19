@@ -5,6 +5,10 @@ export type FormatEtiquetteQr =
   | 'thermique-50x30'
   | 'thermique-40x30';
 
+export type ModeClavierDouchette = 'standard' | 'qwerty_vers_azerty';
+export type SuffixeDouchette = 'entree' | 'tab' | 'entree_tab';
+export type ProfilVitesseDouchette = 'rapide' | 'standard' | 'bluetooth';
+
 export interface PreferencesScan {
   sonActif: boolean;
   modeContinu: boolean;
@@ -15,9 +19,14 @@ export interface PreferencesScan {
   afficherBoutiqueEtiquette: boolean;
   afficherRefEtiquette: boolean;
   afficherCodeBarre1DEtiquette: boolean;
+  douchetteActive: boolean;
+  modeClavierDouchette: ModeClavierDouchette;
+  suffixeDouchette: SuffixeDouchette;
+  vitesseDouchette: ProfilVitesseDouchette;
 }
 
 const CLE_STOCKAGE = 'flashshop_scan_prefs_v1';
+const EVENEMENT_PREFS_SCAN = 'flashshop:scan-prefs-change';
 
 export const PREFERENCES_SCAN_DEFAUT: PreferencesScan = {
   sonActif: true,
@@ -29,7 +38,49 @@ export const PREFERENCES_SCAN_DEFAUT: PreferencesScan = {
   afficherBoutiqueEtiquette: true,
   afficherRefEtiquette: true,
   afficherCodeBarre1DEtiquette: false,
+  douchetteActive: true,
+  modeClavierDouchette: 'standard',
+  suffixeDouchette: 'entree_tab',
+  vitesseDouchette: 'standard',
 };
+
+export const DELAIS_VITESSE_DOUCHETTE_MS: Record<ProfilVitesseDouchette, number> = {
+  rapide: 60,
+  standard: 110,
+  bluetooth: 180,
+};
+
+export const OPTIONS_CLAVIER_DOUCHETTE: ReadonlyArray<{
+  id: ModeClavierDouchette;
+  label: string;
+  detail: string;
+}> = [
+  { id: 'standard', label: 'Standard (AZERTY / normal)', detail: 'La douchette envoie déjà les bons caractères' },
+  {
+    id: 'qwerty_vers_azerty',
+    label: 'Corriger QWERTY → AZERTY',
+    detail: 'Pour douchette US branchée sur un PC AZERTY',
+  },
+];
+
+export const OPTIONS_SUFFIXE_DOUCHETTE: ReadonlyArray<{
+  id: SuffixeDouchette;
+  label: string;
+}> = [
+  { id: 'entree_tab', label: 'Entrée ou Tab' },
+  { id: 'entree', label: 'Entrée uniquement' },
+  { id: 'tab', label: 'Tab uniquement' },
+];
+
+export const OPTIONS_VITESSE_DOUCHETTE: ReadonlyArray<{
+  id: ProfilVitesseDouchette;
+  label: string;
+  detail: string;
+}> = [
+  { id: 'rapide', label: 'USB rapide', detail: '60 ms max' },
+  { id: 'standard', label: 'Standard', detail: '110 ms max' },
+  { id: 'bluetooth', label: 'Bluetooth / lent', detail: '180 ms max' },
+];
 
 export const OPTIONS_DELAI_SCAN = [
   { valeur: 800, label: '0,8 s' },
@@ -52,6 +103,9 @@ export const OPTIONS_FORMAT_ETIQUETTE: Array<{
 ];
 
 const FORMATS_VALIDES = new Set<FormatEtiquetteQr>(OPTIONS_FORMAT_ETIQUETTE.map((o) => o.id));
+const MODES_CLAVIER_VALIDES = new Set<ModeClavierDouchette>(['standard', 'qwerty_vers_azerty']);
+const SUFFIXES_VALIDES = new Set<SuffixeDouchette>(['entree', 'tab', 'entree_tab']);
+const VITESSES_VALIDES = new Set<ProfilVitesseDouchette>(['rapide', 'standard', 'bluetooth']);
 
 export function chargerPreferencesScan(): PreferencesScan {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -71,6 +125,18 @@ export function chargerPreferencesScan(): PreferencesScan {
       parsed.delaiAntiDoublonMs <= 5000
         ? parsed.delaiAntiDoublonMs
         : PREFERENCES_SCAN_DEFAUT.delaiAntiDoublonMs;
+    const modeClavierDouchette =
+      parsed.modeClavierDouchette && MODES_CLAVIER_VALIDES.has(parsed.modeClavierDouchette)
+        ? parsed.modeClavierDouchette
+        : PREFERENCES_SCAN_DEFAUT.modeClavierDouchette;
+    const suffixeDouchette =
+      parsed.suffixeDouchette && SUFFIXES_VALIDES.has(parsed.suffixeDouchette)
+        ? parsed.suffixeDouchette
+        : PREFERENCES_SCAN_DEFAUT.suffixeDouchette;
+    const vitesseDouchette =
+      parsed.vitesseDouchette && VITESSES_VALIDES.has(parsed.vitesseDouchette)
+        ? parsed.vitesseDouchette
+        : PREFERENCES_SCAN_DEFAUT.vitesseDouchette;
 
     return {
       sonActif:
@@ -100,6 +166,13 @@ export function chargerPreferencesScan(): PreferencesScan {
         typeof parsed.afficherCodeBarre1DEtiquette === 'boolean'
           ? parsed.afficherCodeBarre1DEtiquette
           : PREFERENCES_SCAN_DEFAUT.afficherCodeBarre1DEtiquette,
+      douchetteActive:
+        typeof parsed.douchetteActive === 'boolean'
+          ? parsed.douchetteActive
+          : PREFERENCES_SCAN_DEFAUT.douchetteActive,
+      modeClavierDouchette,
+      suffixeDouchette,
+      vitesseDouchette,
     };
   } catch {
     return { ...PREFERENCES_SCAN_DEFAUT };
@@ -112,9 +185,29 @@ export function sauvegarderPreferencesScan(partiel: Partial<PreferencesScan>): P
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.setItem(CLE_STOCKAGE, JSON.stringify(suivant));
+      window.dispatchEvent(new CustomEvent<PreferencesScan>(EVENEMENT_PREFS_SCAN, { detail: suivant }));
     } catch {
       // Stockage indisponible ou plein : on ignore silencieusement
     }
   }
   return suivant;
+}
+
+export function abonnerPreferencesScan(callback: (prefs: PreferencesScan) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const gererChangement = (e: Event) => {
+    const custom = e as CustomEvent<PreferencesScan>;
+    callback(custom.detail ?? chargerPreferencesScan());
+  };
+  const gererStorage = (e: StorageEvent) => {
+    if (e.key === CLE_STOCKAGE) {
+      callback(chargerPreferencesScan());
+    }
+  };
+  window.addEventListener(EVENEMENT_PREFS_SCAN, gererChangement);
+  window.addEventListener('storage', gererStorage);
+  return () => {
+    window.removeEventListener(EVENEMENT_PREFS_SCAN, gererChangement);
+    window.removeEventListener('storage', gererStorage);
+  };
 }

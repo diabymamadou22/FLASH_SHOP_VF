@@ -61,7 +61,7 @@ export interface Categorie {
 }
 
 /**
- * Représente un article vendu dans la boutique (sans image pour garder la fiche légère).
+ * Représente un article vendu dans la boutique.
  */
 export interface Produit {
   id: string;
@@ -76,6 +76,7 @@ export interface Produit {
   stock: number;
   seuil: number;
   dateAjout: string;
+  imageDataUrl?: string;
 }
 
 /**

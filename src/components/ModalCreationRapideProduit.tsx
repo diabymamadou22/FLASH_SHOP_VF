@@ -1,5 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, PlusCircle, X } from 'lucide-react';
+import ChampImageProduit from './ChampImageProduit';
+import { useScannerDouchette } from '../hooks/useScannerDouchette';
+import { jouerBipScan } from '../services/audioScan';
+import { chargerPreferencesScan } from '../services/preferencesScan';
 import {
   genererCodeQr,
   genererReferenceProduit,
@@ -36,6 +40,7 @@ export default function ModalCreationRapideProduit({
   const [prixVente, setPrixVente] = useState('');
   const [stock, setStock] = useState('1');
   const [seuil, setSeuil] = useState('3');
+  const [imageDataUrl, setImageDataUrl] = useState('');
   const [erreur, setErreur] = useState('');
   const etaitOuvertRef = useRef(false);
   const produitsRef = useRef(produits);
@@ -53,10 +58,19 @@ export default function ModalCreationRapideProduit({
       setPrixVente('');
       setStock('1');
       setSeuil('3');
+      setImageDataUrl('');
       setErreur('');
     }
     etaitOuvertRef.current = ouvert;
   }, [ouvert, codeInitial]);
+
+  useScannerDouchette({
+    actif: ouvert,
+    onScan: (code) => {
+      setCodeBarre(code);
+      if (chargerPreferencesScan().sonActif) jouerBipScan('succes');
+    },
+  });
 
   if (!ouvert) return null;
 
@@ -106,6 +120,7 @@ export default function ModalCreationRapideProduit({
       stock: qteStock,
       seuil: qteSeuil,
       dateAjout: new Date().toISOString(),
+      imageDataUrl: imageDataUrl || undefined,
     });
   };
 
@@ -146,6 +161,13 @@ export default function ModalCreationRapideProduit({
               {erreur}
             </div>
           )}
+
+          <ChampImageProduit
+            valeur={imageDataUrl}
+            nomProduit={nom}
+            onChange={setImageDataUrl}
+            compact
+          />
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">

@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { DESIGNS_FACTURE_A4 } from '../components/FactureImprimable';
+import SectionDouchetteParametres from '../components/SectionDouchetteParametres';
 import { exporterDonneesExcel, exporterDonneesWord } from '../services/exportDonnees';
 import {
   BaseDonnees,
@@ -243,6 +244,13 @@ export default function ParametresPage({
           </div>
         </div>
       </section>
+
+      {/* Lecteur / Douchette QR & Codes-barres */}
+      <SectionDouchetteParametres
+        produits={donnees.produits}
+        ventes={donnees.ventes}
+        onMessageSucces={afficherSucces}
+      />
 
       {/* Accès vers la page dédiée Utilisateurs & rôles */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:p-5">

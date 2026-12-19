@@ -25,13 +25,17 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { useScannerDouchette } from '../hooks/useScannerDouchette';
 import { jouerBipScan } from '../services/audioScan';
 import {
+  ModeClavierDouchette,
+  OPTIONS_CLAVIER_DOUCHETTE,
   OPTIONS_DELAI_SCAN,
+  abonnerPreferencesScan,
   chargerPreferencesScan,
   sauvegarderPreferencesScan,
 } from '../services/preferencesScan';
-import { normaliserCodeScanne } from '../services/qrCode';
+import { adapterCodeDouchette, normaliserCodeScanne } from '../services/qrCode';
 
 export interface ResultatScan {
   statut: 'succes' | 'attention' | 'erreur';
@@ -191,6 +195,10 @@ export default function ScannerCodeModal({
 
   const [sonActif, setSonActif] = useState(prefsInitiales.sonActif);
   const [delaiAntiDoublonMs, setDelaiAntiDoublonMs] = useState(prefsInitiales.delaiAntiDoublonMs);
+  const [douchetteActive, setDouchetteActive] = useState(prefsInitiales.douchetteActive);
+  const [modeClavierDouchette, setModeClavierDouchette] = useState<ModeClavierDouchette>(
+    prefsInitiales.modeClavierDouchette
+  );
   const [modeContinu, setModeContinu] = useState(
     autoriserModeContinu
       ? respecterPreferenceContinu
@@ -343,6 +351,8 @@ export default function ScannerCodeModal({
     setSonActif(prefs.sonActif);
     setDelaiAntiDoublonMs(prefs.delaiAntiDoublonMs);
     setDeviceIdActif(prefs.deviceIdCamera);
+    setDouchetteActive(prefs.douchetteActive);
+    setModeClavierDouchette(prefs.modeClavierDouchette);
     setModeContinu(
       autoriserModeContinu
         ? respecterPreferenceContinu
@@ -352,6 +362,24 @@ export default function ScannerCodeModal({
     );
     setHistorique([]);
   }, [ouvert, autoriserModeContinu, modeContinuInitial, respecterPreferenceContinu, arreterCamera]);
+
+  // Synchronise les préférences douchette si modifiées depuis un autre onglet/écran
+  useEffect(() => {
+    return abonnerPreferencesScan((prefs) => {
+      setDouchetteActive(prefs.douchetteActive);
+      setModeClavierDouchette(prefs.modeClavierDouchette);
+      setSonActif(prefs.sonActif);
+      setDelaiAntiDoublonMs(prefs.delaiAntiDoublonMs);
+    });
+  }, []);
+
+  // Permet aussi d'utiliser la douchette USB/Bluetooth directement quand la fenêtre est ouverte
+  useScannerDouchette({
+    actif: ouvert && douchetteActive,
+    onScan: (code) => {
+      traiterLecture(code, true);
+    },
+  });
 
   // Démarrage caméra + boucle de détection multi-formats (BarcodeDetector + jsQR + ZXing)
   useEffect(() => {
@@ -687,7 +715,7 @@ export default function ScannerCodeModal({
 
   const soumettreCodeManuel = (e: FormEvent) => {
     e.preventDefault();
-    const propre = normaliserCodeScanne(saisieManuelle);
+    const propre = adapterCodeDouchette(saisieManuelle, modeClavierDouchette);
     if (!propre) return;
     traiterLecture(propre, true);
     setSaisieManuelle('');
@@ -815,6 +843,51 @@ export default function ScannerCodeModal({
                 </select>
               </div>
             )}
+
+            <div className="border-t border-slate-200 pt-2.5 dark:border-slate-700">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Douchette USB / Bluetooth
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const suivant = !douchetteActive;
+                    setDouchetteActive(suivant);
+                    sauvegarderPreferencesScan({ douchetteActive: suivant });
+                  }}
+                  className={`h-7 rounded-md px-2.5 text-[11px] font-semibold transition-colors ${
+                    douchetteActive
+                      ? 'bg-emerald-600 text-white'
+                      : 'border border-slate-300 bg-white text-slate-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {douchetteActive ? 'Active' : 'Désactivée'}
+                </button>
+              </div>
+
+              {douchetteActive && (
+                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {OPTIONS_CLAVIER_DOUCHETTE.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setModeClavierDouchette(opt.id);
+                        sauvegarderPreferencesScan({ modeClavierDouchette: opt.id });
+                      }}
+                      className={`rounded-lg border px-2 py-1.5 text-left text-[11px] transition-colors ${
+                        modeClavierDouchette === opt.id
+                          ? 'border-[#0A3072] bg-[#0A3072] text-white dark:border-blue-600 dark:bg-blue-700'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                      }`}
+                    >
+                      <div className="font-semibold">{opt.label}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1155,13 +1228,17 @@ export default function ScannerCodeModal({
           </div>
         )}
 
-        {/* Saisie manuelle de secours */}
+        {/* Saisie manuelle ou douchette */}
         <form onSubmit={soumettreCodeManuel} className="mt-3 flex gap-2">
           <input
             type="text"
             value={saisieManuelle}
             onChange={(e) => setSaisieManuelle(e.target.value)}
-            placeholder="Ou saisir le code QR / code-barres…"
+            placeholder={
+              douchetteActive
+                ? 'Saisir ou scanner avec la douchette…'
+                : 'Ou saisir le code QR / code-barres…'
+            }
             className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <button
@@ -1172,6 +1249,12 @@ export default function ScannerCodeModal({
             Valider
           </button>
         </form>
+        {douchetteActive && (
+          <p className="mt-1.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+            Douchette USB / Bluetooth prête : vous pouvez scanner directement sans caméra
+            {modeClavierDouchette === 'qwerty_vers_azerty' ? ' (correction AZERTY active).' : '.'}
+          </p>
+        )}
 
         {/* Pied de page optionnel */}
         {piedPage && (

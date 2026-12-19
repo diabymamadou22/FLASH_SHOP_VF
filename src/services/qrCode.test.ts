@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assurerCodesQrProduits,
+  corrigerQwertyVersAzerty,
+  detecterProbableQwertyAzerty,
   genererCodeQr,
   genererCodeQrVente,
   genererReferenceProduit,
@@ -101,4 +103,18 @@ test('trouverVenteParCodeScanne retrouve une facture via QR préfixé ou numéro
   assert.equal(trouverVenteParCodeScanne(ventes, 'FS-VENTE:FS-2026-0002')?.id, 'vnt-2');
   assert.equal(trouverVenteParCodeScanne(ventes, 'fs-2026-0001')?.id, 'vnt-1');
   assert.equal(trouverVenteParCodeScanne(ventes, 'FS-2026-9999'), null);
+});
+
+test('corrigerQwertyVersAzerty restaure les scans QWERTY lus sur un clavier AZERTY', () => {
+  assert.equal(corrigerQwertyVersAzerty('FS)TEL)àà&'), 'FS-TEL-001');
+  assert.equal(corrigerQwertyVersAzerty('__à-àç(àà&à&'), '880609500101');
+  assert.equal(corrigerQwertyVersAzerty('FS)VENTEMFS)éàé-)ààà&'), 'FS-VENTE:FS-2026-0001');
+  assert.equal(corrigerQwertyVersAzerty('QWERTY'), 'AZERTY');
+});
+
+test('detecterProbableQwertyAzerty repère les codes décalés et ignore les codes valides', () => {
+  assert.equal(detecterProbableQwertyAzerty('FS)TEL)àà&'), true);
+  assert.equal(detecterProbableQwertyAzerty('__à-àç(àà&à&'), true);
+  assert.equal(detecterProbableQwertyAzerty('FS-TEL-001'), false);
+  assert.equal(detecterProbableQwertyAzerty('880609500101'), false);
 });

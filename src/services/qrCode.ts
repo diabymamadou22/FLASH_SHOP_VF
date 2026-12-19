@@ -112,6 +112,97 @@ export function normaliserCodeScanne(codeBrut: string): string {
     .trim();
 }
 
+/**
+ * Table inverse : lorsqu'une douchette USB/Bluetooth configurée en QWERTY (US)
+ * envoie des touches sur un ordinateur en AZERTY (FR), l'OS produit des caractères
+ * décalés (ex: "FS)TEL)àà&" au lieu de "FS-TEL-001").
+ */
+const CARTE_FR_VERS_US_DOUCHETTE: Readonly<Record<string, string>> = {
+  // Rangée des chiffres (non-Shift US -> FR)
+  '&': '1',
+  é: '2',
+  '"': '3',
+  "'": '4',
+  '(': '5',
+  '-': '6',
+  è: '7',
+  _: '8',
+  ç: '9',
+  à: '0',
+  // Tiret / underscore
+  ')': '-',
+  '°': '_',
+  // Lettres inversées entre QWERTY et AZERTY
+  a: 'q',
+  A: 'Q',
+  q: 'a',
+  Q: 'A',
+  z: 'w',
+  Z: 'W',
+  w: 'z',
+  W: 'Z',
+  // M / ponctuations utiles pour les QR codes (FS-VENTE:..., JSON, références)
+  ',': 'm',
+  '?': 'M',
+  m: ';',
+  M: ':',
+  ';': ',',
+  '.': '<',
+  ':': '.',
+  '/': '>',
+  '!': '/',
+  '§': '?',
+  '^': '[',
+  '¨': '{',
+  '$': ']',
+  '£': '}',
+  ù: "'",
+  '%': '"',
+};
+
+/**
+ * Corrige une chaîne saisie par une douchette QWERTY sur un système AZERTY.
+ */
+export function corrigerQwertyVersAzerty(codeBrut: string): string {
+  const propre = normaliserCodeScanne(codeBrut);
+  if (!propre) return '';
+  let resultat = '';
+  for (const ch of propre) {
+    resultat += CARTE_FR_VERS_US_DOUCHETTE[ch] ?? ch;
+  }
+  return resultat;
+}
+
+/**
+ * Applique le mode clavier choisi pour la douchette.
+ */
+export function adapterCodeDouchette(
+  codeBrut: string,
+  modeClavier: 'standard' | 'qwerty_vers_azerty' = 'standard'
+): string {
+  const propre = normaliserCodeScanne(codeBrut);
+  if (!propre) return '';
+  return modeClavier === 'qwerty_vers_azerty' ? corrigerQwertyVersAzerty(propre) : propre;
+}
+
+/**
+ * Détecte si un scan brut ressemble fortement à un code envoyé par une douchette
+ * QWERTY sur un clavier AZERTY (chiffres transformés en &é"'(-è_çà, tiret en ), etc.).
+ */
+export function detecterProbableQwertyAzerty(codeBrut: string): boolean {
+  const propre = normaliserCodeScanne(codeBrut);
+  if (propre.length < 4) return false;
+  const contientMarqueursAzerty = /[&é"'è_çà)¨£]/.test(propre);
+  if (!contientMarqueursAzerty) return false;
+  const corrige = corrigerQwertyVersAzerty(propre);
+  return (
+    /^\d{6,14}$/.test(corrige) ||
+    /^FS[-:]/i.test(corrige) ||
+    /^[A-Z0-9-]{4,}$/i.test(corrige) ||
+    (corrige.startsWith('{') && corrige.endsWith('}'))
+  );
+}
+
 function extraireCandidatsCode(codePropre: string): string[] {
   const candidats: string[] = [codePropre];
   const maj = codePropre.toUpperCase();
